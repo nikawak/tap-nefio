@@ -719,6 +719,9 @@ button.public-button { width: 100%; text-align: left; }
   .landing:not(.landing-menu) .public-hero-inner > * { animation: venue-identity-in 240ms var(--ease); }
   @keyframes venue-identity-in { from { opacity: .62; translate: 0 7px; } }
 
+  .landing:not(.landing-menu) .public-content > .public-actions { animation: venue-actions-in 230ms var(--ease) 35ms backwards; }
+  @keyframes venue-actions-in { from { opacity: .78; translate: 0 6px; } }
+
   .landing-body :is(a.public-button, button.public-button, summary.public-button, .public-social, .public-categories a, .public-item) {
     transition: scale 180ms var(--ease), background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
   }

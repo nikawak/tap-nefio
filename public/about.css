@@ -10,6 +10,7 @@
   --about-accent: #dff7a0;
   --about-soft: #e3eed9;
   --about-gutter: clamp(1rem, 4vw, 3rem);
+  --about-motion-ease: cubic-bezier(.22, 1, .36, 1);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -60,9 +61,7 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   display: block; position: absolute; width: 43%; right: 8%; top: 8%; bottom: 8%; overflow: hidden;
   border: clamp(4px, 1.35cqi, 8px) solid #1a241f; border-radius: clamp(1rem, 5cqi, 2rem);
   background: #fffaf2; color: #2e241e; box-shadow: 0 1.25rem 2.75rem #06201770; transform: rotate(6deg);
-  transition: transform .22s ease;
 }
-.about-phone:hover { transform: rotate(2deg) translateY(-2%); }
 .about-phone:focus-visible { outline-color: var(--about-accent); }
 .about-phone-screen { height: 100%; }
 .about-phone-cover { width: 100%; height: 36%; object-fit: cover; object-position: 56% 66%; }
@@ -156,6 +155,22 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   .about-features, .about-steps { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .about-steps li:last-child { margin-top: 0; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .about-phone { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .about-intro, .about-stage, .about-enter {
+    animation: about-block-in var(--about-enter-duration, 230ms) var(--about-motion-ease) var(--about-enter-delay, 0ms) backwards;
+  }
+  .about-intro { --about-enter-duration: 250ms; --about-enter-opacity: .82; }
+  .about-stage { --about-enter-duration: 245ms; --about-enter-delay: 35ms; --about-enter-distance: 12px; --about-enter-opacity: .84; }
+
+  @keyframes about-block-in {
+    from { opacity: var(--about-enter-opacity, .72); transform: translateY(var(--about-enter-distance, 8px)); }
+  }
+}
+@media (min-width: 681px) {
+  .about-steps > :nth-child(2), .about-demo:nth-child(2), .about-features > :nth-child(3n + 2) { --about-enter-delay: 32ms; }
+  .about-steps > :nth-child(3), .about-features > :nth-child(3n) { --about-enter-delay: 55ms; }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .about-phone { transition: transform 220ms var(--about-motion-ease); }
+  .about-phone:hover { transform: rotate(2deg) translateY(-2%); }
 }
