@@ -812,7 +812,7 @@ function detailContent(current, bundle) {
 }
 
 function appointmentButton(url) {
-  return `<a class="public-button main-action" href="${html(url)}" target="_blank" rel="noopener noreferrer"><span>${svg('calendar')}Записаться</span></a>`;
+  return `<a class="public-button main-action" href="${html(url)}" target="_blank" rel="noopener noreferrer"><span>${svg('calendar')}Записаться</span>${svg('external', 16)}</a>`;
 }
 
 function guestOffer(site) {
@@ -835,8 +835,8 @@ function guestActions({ site, reviewProviders, tips }, base, query) {
       </dl>
       ${site.wifi_password ? '<button type="button" class="public-button" data-copy-wifi>Скопировать пароль</button>' : ''}
       <p>Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.</p></div></details>`,
-    menu: site.show_menu && `<a class="public-button${site.appointment_url ? '' : ' main-action'}" href="${base}/menu${query}" ${site.menu_url ? 'target="_top"' : ''}><span>${svg('book')}Открыть меню</span></a>`,
-    services: site.show_services && `<a class="public-button${site.show_menu || site.appointment_url ? '' : ' main-action'}" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span></a>`,
+    menu: site.show_menu && `<a class="public-button public-catalog-link${site.appointment_url ? '' : ' main-action'}" href="${base}/menu${query}" ${site.menu_url ? 'target="_top"' : ''}><span>${svg('book')}Открыть меню</span>${svg('chevron')}</a>`,
+    services: site.show_services && `<a class="public-button public-catalog-link${site.show_menu || site.appointment_url ? '' : ' main-action'}" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span>${svg('chevron')}</a>`,
     appointment: site.appointment_url && appointmentButton(site.appointment_url),
     booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}Забронировать столик</span></button>`,
     contacts: (site.contact_address || site.contact_phone || site.directions_url) && `<div class="guest-contacts">
@@ -867,12 +867,12 @@ function publicCatalog(model, base, query) {
   }
   const categories = [...groups];
   const other = services ? catalogEditor.menu : catalogEditor.services;
-  return `<header class="public-menu-heading"><a href="${base + query}">На страницу заведения</a>
+  return `<header class="public-menu-heading"><a class="public-back" href="${base + query}">${svg('chevron', 16)}На страницу заведения</a>
     <div><h2>${services ? 'Услуги' : 'Меню'}</h2>${site[other.visible] ? `<a href="${base}/${other.path}${query}" ${site[other.url] ? 'target="_top"' : ''}>${other.button}</a>` : ''}</div>
   </header>
   ${services && site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}
   ${categories.length > 1 ? `<nav class="public-categories" aria-label="Категории">${categories.map(([category], index) =>
-    `<a href="#category-${index + 1}">${html(category)}</a>`).join('')}</nav>` : ''}
+    `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : ''}
   ${categories.length ? categories.map(([category, entries], index) => `<section class="public-category" id="category-${index + 1}">
     <h3>${html(category)}</h3><ul>${entries.map((item) => `<li><button class="public-item" type="button" data-menu-item="${html(item.id)}" aria-haspopup="dialog">
       ${item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
@@ -880,6 +880,56 @@ function publicCatalog(model, base, query) {
       <span class="public-item-price">${money(item.price, site.currency)}</span>
     </button></li>`).join('')}</ul>
   </section>`).join('') : `<p class="public-catalog-empty">${services ? 'Услуги' : 'Позиции меню'} появятся здесь позже.</p>`}`;
+}
+
+function trackCatalogCategory() {
+  const nav = app.querySelector('.public-categories');
+  if (!nav) return;
+  const links = [...nav.querySelectorAll('a')];
+  const sections = links.map((link) => document.getElementById(link.hash.slice(1)));
+  let active;
+  let frame;
+
+  function update() {
+    frame = undefined;
+    const threshold = nav.getBoundingClientRect().bottom + 16;
+    let first = 0;
+    let last = sections.length - 1;
+    // Find the last heading that has passed the pinned category bar.
+    while (first < last) {
+      const middle = Math.ceil((first + last) / 2);
+      if (sections[middle].getBoundingClientRect().top <= threshold) first = middle;
+      else last = middle - 1;
+    }
+    // A short section may be visible but unable to reach the bar at the end of the page.
+    const page = document.documentElement;
+    if (window.scrollY + window.innerHeight >= page.scrollHeight - 2) {
+      const target = links.findIndex((link) => link.hash === location.hash);
+      if (target > first && sections[target].getBoundingClientRect().top < window.innerHeight) first = target;
+      else if (window.scrollY > 0) first = sections.length - 1;
+    }
+    const link = links[first];
+    if (link === active) return;
+    active?.removeAttribute('aria-current');
+    link.setAttribute('aria-current', 'location');
+    active = link;
+
+    const bar = nav.getBoundingClientRect();
+    const tab = link.getBoundingClientRect();
+    if (tab.left < bar.left || tab.right > bar.right) {
+      nav.scrollBy({ left: (tab.left + tab.right - bar.left - bar.right) / 2 });
+    }
+  }
+
+  function scheduleUpdate() {
+    frame ??= requestAnimationFrame(update);
+  }
+
+  window.addEventListener('scroll', scheduleUpdate, { passive: true });
+  window.addEventListener('resize', scheduleUpdate);
+  window.addEventListener('hashchange', scheduleUpdate);
+  window.addEventListener('pageshow', scheduleUpdate);
+  scheduleUpdate();
 }
 
 function landing(model) {
@@ -909,6 +959,7 @@ function landing(model) {
     catch (error) { toast(error.message, 'close'); }
   });
   if (isCatalog) {
+    trackCatalogCategory();
     app.addEventListener('click', (event) => {
       const button = event.target.closest('[data-menu-item]');
       if (!button) return;
