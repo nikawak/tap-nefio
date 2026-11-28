@@ -252,6 +252,48 @@ test('guest blocks can be reordered by assigned administrators, and the rating r
   assert.deepEqual((await menu('manager')).site.guest_order, guest_order);
 });
 
+test('assigned administrators can switch between social icons and labeled buttons for their venue', async (t) => {
+  const { db, menu, request } = fixture(t);
+  db.prepare("UPDATE sites SET vk_url='https://vk.com/example' WHERE id='moka'").run();
+  const { site } = await menu('manager');
+  const { guestActions, guestLayoutForm } = runInNewContext(
+    read('public/app.js').replace(/\bstart\(\);\s*$/, '') + '\n({guestActions, guestLayoutForm});',
+    { document: { querySelector: (selector) => selector === '#page-data' ? { textContent: '{}' } : { addEventListener() {} } } },
+  );
+  const guest = async () => {
+    const markup = await (await request('/moka-coffee?nfc=moka-demo')).text();
+    const model = JSON.parse(markup.match(/id="page-data">([^<]*)<\/script>/)[1]);
+    return guestActions(model, '/moka-coffee', model.query);
+  };
+  const save = (style, version, path = sitePath, role = 'manager') => request(path + '/guest', {
+    method: 'PUT', role, version, body: { guest_social_style: style },
+  });
+  assert.equal(site.guest_social_style, 'icons');
+  assert.match(await guest(), /class="public-social"[^>]+aria-label="Telegram"/);
+  assert.equal((await save('buttons', site.guest_version, '/api/sites/basilico')).status, 404);
+  assert.equal((await save('invalid', site.guest_version)).status, 400);
+  assert.equal((await save('buttons', site.guest_version)).status, 200);
+  const saved = (await menu('manager')).site;
+  assert.deepEqual(saved.guest_order, site.guest_order);
+  assert.match(guestLayoutForm(saved), /name="guest_social_style"[\s\S]*value="buttons" selected/);
+  const buttons = await guest();
+  assert.doesNotMatch(buttons, /class="public-social"/);
+  for (const [key, name] of [['telegram', 'Telegram'], ['vk', 'ВКонтакте'], ['instagram', 'Instagram']]) {
+    assert.ok(buttons.includes(`class="public-button" href="/moka-coffee/go/${key}?nfc=moka-demo"`));
+    assert.ok(buttons.includes(`</svg>${name}</span></a>`));
+  }
+  assert.equal((await request('/moka-coffee/go/vk?nfc=moka-demo')).headers.get('location'), 'https://vk.com/example');
+  db.prepare('UPDATE sites SET hidden_links=? WHERE id=?').run('["instagram_url"]', 'moka');
+  assert.doesNotMatch(await guest(), /\/go\/instagram/);
+  assert.equal((await save('icons', site.guest_version)).status, 409);
+  assert.equal((await request(sitePath + '/guest', {
+    role: 'manager', method: 'PUT', version: saved.guest_version, body: { guest_order: site.guest_order },
+  })).status, 200);
+  assert.equal((await menu('manager')).site.guest_social_style, 'buttons');
+  assert.equal((await save('icons', saved.guest_version + 1, sitePath, 'owner')).status, 200);
+  assert.match(await guest(), /class="public-social"[^>]+aria-label="Telegram"/);
+});
+
 test('assigned administrators can publish and hide a guest offer with optional details', async (t) => {
   const { menu, request } = fixture(t);
   const initial = (await menu('manager')).site;

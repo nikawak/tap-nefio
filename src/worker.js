@@ -1097,6 +1097,10 @@ async function saveGuestLayout(request, db, site) {
   const version = expectedVersion(request);
   const data = await body(request);
   const enabled = optionalFlag(data, 'show_reviews');
+  const socialStyle = data.guest_social_style;
+  if (socialStyle !== undefined && socialStyle !== 'icons' && socialStyle !== 'buttons') {
+    fail(400, 'Выберите, как показывать соцсети.');
+  }
   let order = Array.isArray(data.guest_order) ? data.guest_order.filter((key) => key !== 'maps') : data.guest_order;
   if (Array.isArray(order) && order.length < guestBlocks.length) {
     const missing = guestBlocks.filter((key) => !order.includes(key));
@@ -1120,14 +1124,16 @@ async function saveGuestLayout(request, db, site) {
     if (!url) fail(400, 'Укажите полную HTTPS-ссылку для отзывов.');
     return url.href;
   });
-  if (order === undefined && enabled === null && maps === null && links.every((link) => link === null)) {
+  if (order === undefined && socialStyle === undefined && enabled === null && maps === null && links.every((link) => link === null)) {
     fail(400, 'Укажите настройки гостевой страницы.');
   }
   if (!await q(db, `UPDATE sites SET guest_order=COALESCE(?, guest_order), show_reviews=COALESCE(?, show_reviews),
+    guest_social_style=COALESCE(?, guest_social_style),
     yandex_review_url=COALESCE(?, yandex_review_url), google_review_url=COALESCE(?, google_review_url),
     maps_url=COALESCE(?, maps_url), show_maps=COALESCE(?, show_maps),
     guest_version=guest_version+1 WHERE id=? AND guest_version=? RETURNING id`,
-    order === undefined ? null : JSON.stringify(order), enabled, ...links, maps, maps === null ? null : Number(!!maps), site.id, version).first()) {
+    order === undefined ? null : JSON.stringify(order), enabled, socialStyle ?? null, ...links, maps,
+    maps === null ? null : Number(!!maps), site.id, version).first()) {
     fail(409, 'Настройки гостевой страницы уже изменились. Обновите страницу и повторите действие.');
   }
 }

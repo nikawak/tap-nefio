@@ -529,8 +529,9 @@ body:has(#modal[open], .theme-catalogue[open]) { overflow: hidden; }
 .landing-menu .public-hero h1 { font-size: clamp(1.375rem, 5vw, 1.875rem); }
 
 .public-content { padding: 24px var(--venue-gutter); }
-.public-actions { --guest-action-size: 3.5rem; display: flex; flex-wrap: wrap; gap: 10px; }
+.public-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .public-actions > :not(.public-social) { flex: 0 0 100%; min-width: 0; }
+.public-social { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--venue-accent); background: var(--venue-bg); }
 .public-button {
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 50px; padding: 10px 14px;
   border: 1px solid var(--venue-line, var(--venue-bg)); border-radius: var(--venue-control, 8px);
@@ -546,57 +547,20 @@ body:has(#modal[open], .theme-catalogue[open]) { overflow: hidden; }
 .public-catalog-link > svg { rotate: -90deg; }
 button.public-button { width: 100%; text-align: left; }
 
-:is(.public-actions, .theme-preview-actions) :is(.public-button, .public-social) {
-  --guest-action-tone: var(--venue-accent);
-  --guest-action-fill: color-mix(in srgb, var(--guest-action-tone) 8%, var(--venue-white));
-  --guest-action-border: color-mix(in srgb, var(--guest-action-tone) 28%, var(--venue-white));
-  --guest-icon-fill: color-mix(in srgb, var(--guest-action-tone) 13%, var(--venue-white));
-  --guest-action-hover: color-mix(in srgb, var(--guest-action-tone) 6%, var(--guest-action-fill));
-  --guest-action-pressed: color-mix(in srgb, var(--guest-action-tone) 12%, var(--guest-action-fill));
-  color: var(--venue-dark);
-  background-color: var(--guest-action-fill);
-  border-color: var(--guest-action-border);
-  box-shadow: 0 2px 5px color-mix(in srgb, var(--venue-dark) 6%, transparent);
+.public-button.guest-offer {
+  min-height: 62px; padding: 9px 12px 9px 9px; gap: 12px;
+  background: color-mix(in srgb, var(--venue-accent) 9%, var(--venue-white));
+  border-color: color-mix(in srgb, var(--venue-accent) 42%, var(--venue-line));
 }
-:is(.public-actions, .theme-preview-actions) .public-button.main-action {
-  --guest-action-fill: color-mix(in srgb, var(--guest-action-tone) 15%, var(--venue-white));
-  --guest-action-border: color-mix(in srgb, var(--guest-action-tone) 43%, var(--venue-white));
-  --guest-icon-fill: color-mix(in srgb, var(--guest-action-tone) 22%, var(--venue-white));
-}
-.public-actions .public-button { min-height: var(--guest-action-size); padding: 8px 12px; font-size: 1rem; line-height: 1.3; }
-.public-actions .public-button > span:first-child > svg {
-  width: 2.125rem; height: 2.125rem; padding: .4375rem;
-  border-radius: max(5px, calc(var(--venue-control) - 5px));
-  color: var(--guest-icon-ink, var(--guest-action-tone)); background-color: var(--guest-icon-fill);
-}
-.public-social {
-  display: grid; place-items: center; width: var(--guest-action-size); height: var(--guest-action-size);
-  border: 1px solid; border-radius: var(--venue-control);
-}
-.public-social > svg { color: var(--guest-action-tone); }
-.public-actions .guest-offer {
-  --guest-action-tone: var(--offer-ink, #652331);
-  --guest-action-fill: var(--offer-fill, #ffe6bd);
-  --guest-action-border: var(--offer-border, #d38a65);
-  --guest-icon-fill: var(--offer-icon, #a03648);
-  --guest-icon-ink: var(--offer-icon-ink, #fff5df);
-  color: var(--guest-action-tone);
-  background-image: linear-gradient(105deg, transparent 12%, var(--offer-end, #ffc8bf));
-}
-:is(.landing-dark, .landing-graphite) .guest-offer {
-  --offer-ink: #ffe6cd;
-  --offer-fill: #542f2a;
-  --offer-border: #bc7559;
-  --offer-icon: #ffb489;
-  --offer-icon-ink: #542520;
-  --offer-end: #713a41;
+.guest-offer .guest-offer-mark {
+  display: grid; place-items: center; flex: 0 0 40px; height: 40px;
+  border-radius: var(--venue-control); color: var(--venue-on-accent, white); background: var(--venue-accent);
 }
 .public-button .guest-offer-label { flex: 1; }
 .public-button .guest-offer-copy { flex: 1; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-.guest-offer-copy strong { min-width: 0; max-width: 100%; }
+.guest-offer-copy strong { min-width: 0; max-width: 100%; line-height: 1.3; }
 .guest-offer-link { flex: none; white-space: nowrap; font-size: .875rem; text-decoration: underline; text-underline-offset: .18em; }
 .landing-body :focus-visible { outline-color: var(--venue-accent); }
-.public-actions .guest-offer:focus-visible { outline-color: var(--guest-action-tone); }
 .guest-info { display: grid; gap: 4px; margin: 0; padding: 12px; border-radius: var(--venue-control); background: var(--venue-bg); }
 .guest-info dt { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
 .guest-info dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -710,25 +674,27 @@ button.public-button { width: 100%; text-align: left; }
 .landing :is(a.public-button, button.public-button, summary.public-button, .public-social, .public-categories a, .public-item) {
   touch-action: manipulation;
 }
-.landing-body :is(a.public-button, button.public-button, summary.public-button, a.public-social):not(:disabled):active {
-  background-color: var(--guest-action-pressed, var(--venue-bg));
-  border-color: var(--guest-action-tone, var(--venue-accent));
+.landing-body :is(a.public-button, button.public-button, summary.public-button):not(:disabled):active {
+  background: var(--venue-bg);
+  border-color: var(--venue-accent);
 }
 .landing-body .public-button.main-action:not(:disabled):active {
-  background-color: var(--guest-action-pressed, color-mix(in srgb, var(--venue-accent) 83%, var(--venue-dark)));
+  background: color-mix(in srgb, var(--venue-accent) 83%, var(--venue-dark));
 }
 .landing .public-item:active { background: var(--venue-bg); }
+.landing .public-social:active { background: color-mix(in srgb, var(--venue-accent) 17%, var(--venue-bg)); }
 .public-categories a:active { border-color: var(--venue-accent); }
 
 @media (hover: hover) and (pointer: fine) {
-  .landing-body :is(a.public-button, button.public-button, summary.public-button, a.public-social):hover:not(:disabled, :active) {
-    background-color: var(--guest-action-hover, var(--venue-bg));
-    border-color: var(--guest-action-tone, var(--venue-accent));
+  .landing-body :is(a.public-button, button.public-button, summary.public-button):hover:not(:disabled, :active) {
+    background: var(--venue-bg); border-color: var(--venue-accent);
   }
   .landing-body .public-button.main-action:hover:not(:disabled, :active) {
-    background-color: var(--guest-action-hover, color-mix(in srgb, var(--venue-accent) 89%, var(--venue-dark)));
+    background: color-mix(in srgb, var(--venue-accent) 89%, var(--venue-dark));
   }
+  .landing-body button.guest-offer:hover:not(:active) { background: color-mix(in srgb, var(--venue-accent) 14%, var(--venue-white)); }
   .public-item:hover { background: var(--venue-bg); }
+  .public-social:hover:not(:active) { background: color-mix(in srgb, var(--venue-accent) 13%, var(--venue-bg)); }
   .public-categories a:hover { border-color: var(--venue-accent); }
   .public-back:hover { text-decoration: underline; }
 }

@@ -506,6 +506,12 @@ function guestLayoutForm(site) {
   const order = site.guest_order;
   return `<section class="panel form-panel"><h2>Для гостей</h2>
     <form id="guestLayoutForm" class="form-stack" data-version="${site.guest_version}">
+      <label>Как показывать соцсети
+        <select name="guest_social_style">
+          <option value="icons">Иконки</option>
+          <option value="buttons" ${site.guest_social_style === 'buttons' ? 'selected' : ''}>Кнопки с названиями</option>
+        </select>
+      </label>
       <fieldset class="form-stack site-contact-fields"><legend>Порядок элементов</legend>
         <p class="muted">Порядок применяется к включённым элементам на гостевой странице.</p>
         <ol class="guest-order">${order.map((key, index) => `<li data-guest-block="${key}"><span>${guestBlockLabels[key]}</span>
@@ -818,7 +824,7 @@ function appointmentButton(url) {
 function guestOffer(site) {
   if (!site.offer_title) return '';
   const conditions = site.offer_description ? '<span class="guest-offer-link">Условия</span>' : '';
-  const content = `<span class="guest-offer-label">${svg('gift')}<span class="guest-offer-copy"><strong>${html(site.offer_title)}</strong>${conditions}</span></span>`;
+  const content = `<span class="guest-offer-label"><span class="guest-offer-mark">${svg('gift', 22)}</span><span class="guest-offer-copy"><strong>${html(site.offer_title)}</strong>${conditions}</span></span>`;
   return site.offer_description
     ? `<button class="public-button guest-offer" type="button" data-open-offer aria-haspopup="dialog">${content}</button>`
     : `<div class="public-button guest-offer">${content}</div>`;
@@ -834,7 +840,7 @@ function guestActions({ site, reviewProviders, tips }, base, query) {
         ${site.wifi_name ? `<div><dt>Сеть</dt><dd>${html(site.wifi_name)}</dd></div>` : ''}
         ${site.wifi_password ? `<div><dt>Пароль</dt><dd><code>${html(site.wifi_password)}</code></dd></div>` : ''}
       </dl>
-      ${site.wifi_password ? `<button type="button" class="public-button" data-copy-wifi><span>${svg('copy')}Скопировать пароль</span></button>` : ''}
+      ${site.wifi_password ? '<button type="button" class="public-button" data-copy-wifi>Скопировать пароль</button>' : ''}
       <p>Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.</p></div></details>`,
     menu: site.show_menu && `<a class="public-button public-catalog-link${site.appointment_url ? '' : ' main-action'}" href="${base}/menu${query}" ${site.menu_url ? 'target="_top"' : ''}><span>${svg('book')}Открыть меню</span>${svg('chevron')}</a>`,
     services: site.show_services && `<a class="public-button public-catalog-link${site.show_menu || site.appointment_url ? '' : ' main-action'}" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span>${svg('chevron')}</a>`,
@@ -851,8 +857,11 @@ function guestActions({ site, reviewProviders, tips }, base, query) {
     tips: tips?.length && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}Оставить чаевые</span></a>`,
   };
   for (const key of ['telegram', 'instagram', 'vk']) {
-    const name = guestBlockLabels[key];
-    blocks[key] = site[key + '_url'] && `<a class="public-social" href="${base}/go/${key}${query}" aria-label="${name}" title="${name}">${svg(actionInfo[key][1], 24)}</a>`;
+    const [name, icon] = actionInfo[key];
+    const href = `${base}/go/${key}${query}`;
+    blocks[key] = site[key + '_url'] && (site.guest_social_style === 'buttons'
+      ? `<a class="public-button" href="${href}"><span>${svg(icon)}${name}</span></a>`
+      : `<a class="public-social" href="${href}" aria-label="${name}" title="${name}">${svg(icon, 24)}</a>`);
   }
   const actions = (site.guest_order ?? Object.keys(blocks)).map((key) => blocks[key]).filter(Boolean).join('');
   return actions ? `<div class="public-actions">${actions}</div>` : '';
