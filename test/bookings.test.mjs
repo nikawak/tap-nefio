@@ -9,7 +9,7 @@ test('only enabled published venues accept bookings, and assigned staff can proc
   const db = openDatabase(':memory:');
   t.after(() => db.close());
   seedDemo(db);
-  const env = { DB: databaseBinding(db), DEMO_MODE: true };
+  const env = { DB: databaseBinding(db), DEMO_MODE: true, BOOKINGS_ENABLED: '1' };
   const app = createApp(readAssets());
   const origin = 'https://tap.example.test';
   const site = '/api/sites/moka-coffee';
@@ -81,4 +81,61 @@ test('only enabled published venues accept bookings, and assigned staff can proc
   assert.equal((await configure(true, false)).status, 200);
   db.prepare("UPDATE sites SET status='draft' WHERE slug='moka-coffee'").run();
   assert.equal((await submit({ ...data, id: crypto.randomUUID() })).status, 404);
+});
+
+test('bookings are hidden and inaccessible by default while existing configuration and requests are retained', async (t) => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  seedDemo(db);
+  db.prepare("UPDATE sites SET show_booking=1, guest_order='[\"menu\",\"booking\",\"hours\"]' WHERE id='moka'").run();
+  const env = { DB: databaseBinding(db), DEMO_MODE: true };
+  const app = createApp(readAssets());
+  const origin = 'https://tap.example.test';
+  const detail = '/api/sites/moka-coffee';
+  const submitPath = '/api/bookings/moka-coffee';
+  const request = (path, method = 'GET', body, version) => app.fetch(new Request(origin + path, {
+    method, body: body && JSON.stringify(body), headers: {
+      Origin: origin, 'Content-Type': 'application/json', 'x-demo-role': 'manager',
+      ...(version && { 'If-Match': `"${version}"` }),
+    },
+  }), env);
+  const booking = { id: crypto.randomUUID(), visit_date: todayOffset(1), visit_time: '20:00',
+    party_size: 2, guest_name: 'Алина', phone: '+375290000001' };
+  const model = async () => JSON.parse((await (await request('/moka-coffee')).text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
+
+  assert.equal((await (await request('/api/session')).json()).bookingsEnabled, false);
+  assert.equal((await request(submitPath, 'POST', booking)).status, 404);
+  env.BOOKINGS_ENABLED = '1';
+  assert.equal((await model()).site.show_booking, 1);
+  assert.equal((await request(submitPath, 'POST', booking)).status, 201);
+  const original = (await (await request(detail)).json()).site;
+  assert.match(await (await request('/about')).text(), /Принимайте заявки на столик/);
+
+  delete env.BOOKINGS_ENABLED;
+  assert.equal((await model()).site.show_booking, undefined);
+  assert.equal((await model()).bookingTelegramAvailable, undefined);
+  const paused = (await (await request(detail)).json()).site;
+  assert.equal(paused.show_booking, undefined);
+  assert.ok(!paused.guest_order.includes('booking'));
+  const reportSite = (await (await request('/api/overview')).json()).sites.find(({ slug }) => slug === 'moka-coffee');
+  assert.equal(reportSite.show_booking, undefined);
+  assert.ok(!reportSite.guest_order.includes('booking'));
+  const about = await (await request('/about')).text();
+  assert.match(about, /Онлайн-запись/);
+  assert.doesNotMatch(about, /бронирован|столик/i);
+  for (const path of ['/api/bookings', '/api/bookings/summary', detail + '/bookings']) {
+    assert.equal((await request(path)).status, 404);
+  }
+  assert.equal((await request(detail + '/bookings', 'PUT', { show_booking: false })).status, 404);
+  assert.equal((await request(detail + '/bookings/' + booking.id, 'PUT', { status: 'confirmed' })).status, 404);
+  for (const path of ['/admin/bookings', '/admin/sites/moka-coffee/bookings']) {
+    assert.equal((await request(path)).headers.get('Location'), '/admin');
+  }
+  assert.equal((await request(detail + '/guest', 'PUT', { guest_order: [...paused.guest_order].reverse() }, paused.guest_version)).status, 200);
+
+  env.BOOKINGS_ENABLED = '1';
+  const restored = (await (await request(detail)).json()).site;
+  assert.equal(restored.show_booking, 1);
+  assert.equal(restored.guest_order.indexOf('booking'), original.guest_order.indexOf('booking'));
+  assert.deepEqual((await (await request(detail + '/bookings')).json()).bookings.map(({ id, status }) => [id, status]), [[booking.id, 'pending']]);
 });

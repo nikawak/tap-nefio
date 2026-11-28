@@ -163,7 +163,9 @@ test('reports in the main navigation stay separate from the assigned mini-site e
   assert.match(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/services"/);
   assert.doesNotMatch(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/access"/);
   assert.doesNotMatch(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/(feedback|bookings|tips|analytics)"/);
+  assert.doesNotMatch(app.innerHTML, /href="\/admin\/bookings"|data-booking-indicator/);
   assert.deepEqual(requested, ['/api/overview?days=7', '/api/sites', '/api/sites/moka-coffee']);
+  state.bookingsEnabled = true;
   location.pathname = '/admin/bookings';
   await load();
   assert.match(app.innerHTML, /<h1>Бронирование<\/h1>/);

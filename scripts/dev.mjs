@@ -15,7 +15,7 @@ seedDemo(db);
 
 const env = {
   DB: databaseBinding(db), BUCKET: photoBucket(memoryOnly ? null : fileURLToPath(photosFolder)),
-  DEMO_MODE: true, TIP_ENCRYPTION_KEY: process.env.TIP_ENCRYPTION_KEY,
+  DEMO_MODE: true, TIP_ENCRYPTION_KEY: process.env.TIP_ENCRYPTION_KEY, BOOKINGS_ENABLED: process.env.BOOKINGS_ENABLED,
 };
 const port = Number(process.env.PORT || 4173);
 nodeServer(() => createApp(readAssets()), env, (request) => 'http://' + request.headers.host)

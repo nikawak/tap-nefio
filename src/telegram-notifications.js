@@ -1,3 +1,5 @@
+import { bookingsEnabled } from './features.js';
+
 export const telegramWebhookPath = '/webhooks/telegram-notifications';
 export const telegramPairCode = /^[A-Za-z0-9_-]{32,43}$/;
 
@@ -75,11 +77,12 @@ export async function deliverTelegramNotifications(env) {
   if (!telegramNotificationsReady(env)) return;
   const db = env.DB;
   const now = () => Math.floor(Date.now() / 1000);
-  await db.prepare('DELETE FROM telegram_notifications WHERE expires_at<=?').bind(now()).run();
+  const scope = bookingsEnabled(env) ? '' : " AND kind='staff_feedback'";
+  await db.prepare('DELETE FROM telegram_notifications WHERE expires_at<=?' + scope).bind(now()).run();
   for (let processed = 0; processed < 10; processed++) {
     const time = now();
     const job = await db.prepare(`UPDATE telegram_notifications SET attempts=attempts+1, due_at=?+90
-      WHERE rowid=(SELECT rowid FROM telegram_notifications WHERE done=0 AND due_at<=? AND expires_at>?
+      WHERE rowid=(SELECT rowid FROM telegram_notifications WHERE done=0 AND due_at<=? AND expires_at>?${scope}
         ORDER BY due_at, rowid LIMIT 1) RETURNING site_id, subject_id, kind, attempts, expires_at`)
       .bind(time, time, time).first();
     if (!job) return;

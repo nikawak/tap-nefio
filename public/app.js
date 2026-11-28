@@ -10,7 +10,7 @@ modal.addEventListener('close', () => {
 });
 const state = { data: null, user: null, days: 7, showAccount: false, mobileNav: false,
   details: null, loadError: '', statsFailed: false, passwordAvailable: false, feedbackQuery: { status: '', rating: '', sort: 'recent', page: 1 },
-  bookingsQuery: { status: '', page: 1 }, bookingSummary: null };
+  bookingsQuery: { status: '', page: 1 }, bookingSummary: null, bookingsEnabled: false };
 let activeLoad;
 let bookingSummaryLoading = false;
 const page = JSON.parse(document.querySelector('#page-data').textContent);
@@ -91,7 +91,7 @@ async function api(path, options = {}) {
 
 function route() {
   const [, , root, slug, tab] = location.pathname.split('/');
-  const section = navigation.find(([name]) => name === root);
+  const section = visibleNavigation().find(([name]) => name === root);
   if (root === 'sites' && slug) return { name: 'detail', title: state.details?.site?.name || 'Мини-сайт', slug, tab: tab || 'menu' };
   if (section) {
     const params = new URLSearchParams(location.search);
@@ -108,12 +108,14 @@ const navigation = [
   ['tips', 'Чаевые', 'wallet', '/admin/tips'],
   ['analytics', 'Аналитика', 'bars', '/admin/analytics'],
 ];
+const visibleNavigation = () => state.bookingsEnabled ? navigation : navigation.filter(([name]) => name !== 'bookings');
+const isNotificationPage = (path) => path === '/admin/feedback' || (state.bookingsEnabled && path === '/admin/bookings');
 
 const bookingCount = (pending) => pending > 99 ? '99+' : nf.format(pending);
 const bookingCountLabel = (pending) => `Новые заявки на бронирование: ${nf.format(pending)}`;
 
 async function refreshBookingSummary() {
-  if (document.hidden || !state.user || bookingSummaryLoading) return;
+  if (!state.bookingsEnabled || document.hidden || !state.user || bookingSummaryLoading) return;
   const { role, email } = state.user;
   bookingSummaryLoading = true;
   try {
@@ -146,7 +148,7 @@ function structure(current, content) {
     <aside id="panelNavigation" class="sidebar ${state.mobileNav ? 'opened' : ''}" aria-label="Навигация">
       <div class="sidebar-brand">${logo()}</div>
       <nav class="nav-group" aria-label="Разделы панели">
-        ${navigation.map(([key, label, icon, href]) => {
+        ${visibleNavigation().map(([key, label, icon, href]) => {
           const active = current.name === key || (key === 'sites' && current.name === 'detail');
           return `<a class="nav-link ${active ? 'active' : ''}" href="${href}" data-nav ${active ? 'aria-current="page"' : ''}>${svg(icon)} <span>${label}</span>${key === 'bookings' ? badge : ''}</a>`;
         }).join('')}
@@ -164,7 +166,7 @@ function structure(current, content) {
           ${current.name === 'detail' ? `<a data-nav href="/admin/sites">Мини-сайты</a><span class="crumb-separator">/</span>` : ''}
           <strong>${html(current.title)}</strong>
         </div>
-        <a class="booking-indicator" href="/admin/bookings" data-nav data-booking-indicator aria-label="${bookingCountLabel(pending)}" ${pending ? '' : 'hidden'}>${svg('calendar')}${badge}</a>
+        ${state.bookingsEnabled ? `<a class="booking-indicator" href="/admin/bookings" data-nav data-booking-indicator aria-label="${bookingCountLabel(pending)}" ${pending ? '' : 'hidden'}>${svg('calendar')}${badge}</a>` : ''}
         <div class="account-wrap">
           <button class="account" data-action="account" aria-label="Профиль: ${html(user.name)}" aria-expanded="${state.showAccount}"><span class="avatar" aria-hidden="true">${html(user.name.slice(0, 1).toUpperCase())}</span>
             <span class="account-name"><strong>${html(user.name)}</strong><small>${user.role === 'owner' ? 'Владелец' : 'Администратор'}</small></span>${svg('chevron', 15)}
@@ -536,7 +538,7 @@ function offerSettings(site) {
 }
 
 function guestLayoutForm(site) {
-  const order = site.guest_order;
+  const order = site.guest_order.filter((key) => state.bookingsEnabled || key !== 'booking');
   return `<section class="panel form-panel"><h2>Для гостей</h2>
     <form id="guestLayoutForm" class="form-stack" data-version="${site.guest_version}">
       <label>Как показывать соцсети
@@ -596,7 +598,9 @@ function telegramSettings(settings) {
   return `<details class="panel form-panel feedback-settings telegram-settings"><summary>Уведомления Telegram</summary>
     ${ready ? '' : '<p class="muted">Бот Nefio ещё не подключён на сервере.</p>'}
     <div class="form-stack">
-      <p>${staffConnected ? 'Служебный чат подключён.' : 'Служебный чат ещё не подключён.'} Оповещения приходят при новой заявке на столик или новом приватном отзыве.</p>
+      <p>${staffConnected ? 'Служебный чат подключён.' : 'Служебный чат ещё не подключён.'} ${state.bookingsEnabled
+        ? 'Оповещения приходят при новой заявке на столик или новом приватном отзыве.'
+        : 'Оповещения приходят при новом приватном отзыве.'}</p>
       <div class="heading-actions">
         ${ready ? button(staffConnected ? 'Сменить чат' : 'Подключить чат', 'telegram', 'telegram-connect', 'secondary') : ''}
         ${staffConnected ? button('Отключить чат', '', 'telegram-disconnect', 'secondary') : ''}
@@ -605,12 +609,12 @@ function telegramSettings(settings) {
       <p data-telegram-connect hidden>Откройте ссылку с аккаунта сотрудника и нажмите «Запустить» в личном чате с ботом. Ссылка действует 15 минут.
         <a class="text-link" data-telegram-connect-link target="_blank" rel="noopener noreferrer">Открыть Telegram</a></p>
     </div>
-    <form id="telegramSettingsForm" class="form-stack">
+    ${state.bookingsEnabled ? `<form id="telegramSettingsForm" class="form-stack">
       <label class="check-label"><input type="checkbox" name="guest_enabled" ${guestEnabled ? 'checked' : ''} ${ready || guestEnabled ? '' : 'disabled'}>Уведомлять гостей о статусе брони</label>
       <p class="muted">Гость сам подключает уведомления после отправки заявки.</p>
       <p class="form-error" role="alert"></p>
       ${ready || guestEnabled ? '<div class="form-footer"><button type="submit" class="button primary">Сохранить</button></div>' : ''}
-    </form></details>`;
+    </form>` : ''}</details>`;
 }
 
 function moveGuestBlock(trigger) {
@@ -855,7 +859,7 @@ function detailContent(current, bundle) {
     ${button('Скопировать', 'copy', 'copy-nfc', 'secondary')}</div>
     <nav class="tabs" aria-label="Редактирование мини-сайта">${tabs.map(([key, label, icon, href]) => `<a data-nav href="${href}" class="${active === key ? 'selected' : ''}" ${active === key ? 'aria-current="page"' : ''}>${svg(icon, 18)}${label}</a>`).join('')}</nav>
     ${Object.hasOwn(catalogEditor, active) ? itemsContent(site, items, catalogEditor[active]) : ''}
-    ${active === 'guest' ? `<div class="guest-settings">${offerSettings(site)}${bookingSettings(site, notifications)}${reviewSettings(site)}${owner ? telegramSettings(notifications) : ''}${guestLayoutForm(site)}</div>` : ''}
+    ${active === 'guest' ? `<div class="guest-settings">${offerSettings(site)}${state.bookingsEnabled ? bookingSettings(site, notifications) : ''}${reviewSettings(site)}${owner ? telegramSettings(notifications) : ''}${guestLayoutForm(site)}</div>` : ''}
     ${active === 'settings' ? `<section class="panel form-panel"><h2>Настройки страницы</h2>${siteForm(site)}</section>` : ''}
     ${active === 'theme' ? `<section class="panel form-panel"><h2>Оформление страницы</h2><form id="themeForm" class="form-stack">
       <input type="hidden" name="previous_theme" value="${html(site.theme)}">${themePicker(site.theme)}
@@ -1542,7 +1546,8 @@ async function load() {
       const [result, extra, notifications] = await Promise.all([api(path, { signal }), report
         ? api('/api/' + current.name + '?' + new URLSearchParams({ ...report, site: current.site,
           ...(current.record && { id: current.record }) }), { signal }) : null,
-        current.tab === 'guest' ? api(path + '/notifications', { signal }).catch(() => null) : null]);
+        current.tab === 'guest' && (state.bookingsEnabled || state.user.role === 'owner')
+          ? api(path + '/notifications', { signal }).catch(() => null) : null]);
       if (signal.aborted) return;
       state.user = result.user;
       if (current.name === 'detail') state.details = { ...result, notifications };
@@ -2081,13 +2086,14 @@ async function start() {
   try {
     const settings = await api('/api/session');
     const { user, ownerConfigured } = settings;
+    state.bookingsEnabled = settings.bookingsEnabled === true;
     const query = new URLSearchParams(location.search);
     const googleCode = query.get('google');
     const telegramCode = query.get('telegram');
     const googleError = Object.hasOwn(googleMessages, googleCode) ? googleMessages[googleCode] : '';
     const telegramError = Object.hasOwn(telegramMessages, telegramCode) ? telegramMessages[telegramCode] : '';
     if (!user || googleError || telegramError) {
-      if (/^\/admin\/(bookings|feedback)$/.test(location.pathname) && query.has('id')) {
+      if (isNotificationPage(location.pathname) && query.has('id')) {
         try { sessionStorage.setItem('tap-notification-return', location.pathname + location.search); } catch { /* storage disabled */ }
       }
       notice('Панель управления', 'Войдите с данными, указанными владельцем.',
@@ -2103,7 +2109,7 @@ async function start() {
     try {
       const destination = sessionStorage.getItem('tap-notification-return');
       sessionStorage.removeItem('tap-notification-return');
-      if (location.pathname === '/admin' && /^\/admin\/(bookings|feedback)\?/.test(destination || '')) {
+      if (location.pathname === '/admin' && destination?.includes('?') && isNotificationPage(destination.split('?')[0])) {
         history.replaceState({}, '', destination);
       }
     } catch { /* storage disabled */ }
@@ -2142,9 +2148,11 @@ async function start() {
       if (modal.open) modal.close();
       load();
     });
-    document.addEventListener('visibilitychange', refreshBookingSummary);
-    setInterval(refreshBookingSummary, 20000);
-    refreshBookingSummary();
+    if (state.bookingsEnabled) {
+      document.addEventListener('visibilitychange', refreshBookingSummary);
+      setInterval(refreshBookingSummary, 20000);
+      refreshBookingSummary();
+    }
     await load();
   } catch (error) {
     notice('Не удалось открыть панель', error.message);

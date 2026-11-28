@@ -2,6 +2,7 @@ import {
   configureTelegramWebhook, deliverTelegramNotifications, telegramNotificationsReady, telegramPairCode, telegramStartLink, telegramWebhookPath,
 } from './telegram-notifications.js';
 import { bookingEmailReady, deliverBookingEmails } from './booking-email.js';
+import { bookingsEnabled } from './features.js';
 
 const actionColumns = { maps: 'maps_url', telegram: 'telegram_url', instagram: 'instagram_url', vk: 'vk_url' };
 const contactColumns = Object.values(actionColumns);
@@ -648,11 +649,15 @@ function itemWithPhoto({ photo_key: key, ...item }, preview = false) {
   return { ...item, photo_url: photoUrl(photoPrefix, key, preview) };
 }
 
-function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_order_version, legacy_services, hidden_links, ...site }, preview = false) {
+function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_order_version, legacy_services, hidden_links, ...site }, preview = false, includeBookings = true) {
   if (site.guest_order !== undefined) {
     const order = JSON.parse(site.guest_order).filter((key) => guestBlocks.includes(key));
     if (!order.includes('offer')) order.unshift('offer');
     site.guest_order = [...new Set([...order, ...guestBlocks])];
+  }
+  if (!includeBookings) {
+    delete site.show_booking;
+    if (site.guest_order) site.guest_order = site.guest_order.filter((key) => key !== 'booking');
   }
   return { ...site, hidden_links: JSON.parse(hidden_links ?? '[]'), logo_photo_url: photoUrl(sitePhotoPrefix, logo_key, preview),
     cover_photo_url: photoUrl(sitePhotoPrefix, cover_key, preview) };
@@ -734,7 +739,7 @@ async function saveSite(request, env, site) {
     await Promise.all(sitePhotoSlots.map((slot) => keys[slot] !== site[slot + '_key'] &&
       removePhotoIfUnused(env, site[slot + '_key'], true)));
   }
-  return siteWithPhotos(await findSite(db, slug), true);
+  return siteWithPhotos(await findSite(db, slug), true, bookingsEnabled(env));
 }
 
 function expectedVersion(request) {
@@ -1054,7 +1059,7 @@ async function tipsReport(db, env, user, params) {
   return json({ tips, settings });
 }
 
-async function overview(db, user, url) {
+async function overview(db, user, url, includeBookings) {
   const { filter, args } = siteScope(user);
   const days = ['7', '14', '30'].includes(url.searchParams.get('days')) ? Number(url.searchParams.get('days')) : 7;
   const start = todayOffset(1 - days);
@@ -1087,14 +1092,14 @@ async function overview(db, user, url) {
   }
   const tips = await tipSummary(db, filter, args, selectedId, start, dayKey());
   return { user, days, current, comparison, series, tips,
-    sites: sites.map((site) => ({ ...siteWithPhotos(site, site.status === 'draft'), ...summaries.get(site.id) })) };
+    sites: sites.map((site) => ({ ...siteWithPhotos(site, site.status === 'draft', includeBookings), ...summaries.get(site.id) })) };
 }
 
 function reviewProviders(site) {
   return site.show_reviews ? Object.keys(reviewColumns).filter((key) => site[reviewColumns[key]]) : [];
 }
 
-async function saveGuestLayout(request, db, site) {
+async function saveGuestLayout(request, db, site, includeBookings) {
   const version = expectedVersion(request);
   const data = await body(request);
   const enabled = optionalFlag(data, 'show_reviews');
@@ -1102,7 +1107,9 @@ async function saveGuestLayout(request, db, site) {
   if (socialStyle !== undefined && socialStyle !== 'icons' && socialStyle !== 'buttons') {
     fail(400, 'Выберите, как показывать соцсети.');
   }
-  let order = Array.isArray(data.guest_order) ? data.guest_order.filter((key) => key !== 'maps') : data.guest_order;
+  let order = Array.isArray(data.guest_order)
+    ? data.guest_order.filter((key) => key !== 'maps' && (includeBookings || key !== 'booking'))
+    : data.guest_order;
   if (Array.isArray(order) && order.length < guestBlocks.length) {
     const missing = guestBlocks.filter((key) => !order.includes(key));
     if (missing.every((key) => ['offer', 'booking', 'services', 'contacts', 'appointment'].includes(key))) {
@@ -1205,8 +1212,8 @@ async function recordBooking(request, url, env, slug) {
 
 async function notificationState(env, siteId) {
   const row = await q(env.DB, 'SELECT staff_chat_id, guest_enabled FROM site_notifications WHERE site_id=?', siteId).first();
-  return { ready: telegramNotificationsReady(env), staffConnected: !!row?.staff_chat_id, guestEnabled: !!row?.guest_enabled,
-    emailReady: bookingEmailReady(env) };
+  return { ready: telegramNotificationsReady(env), staffConnected: !!row?.staff_chat_id,
+    ...(bookingsEnabled(env) && { guestEnabled: !!row?.guest_enabled, emailReady: bookingEmailReady(env) }) };
 }
 
 async function ensureTelegramNotifications(env) {
@@ -1231,6 +1238,7 @@ async function changeNotifications(request, env, siteId) {
     await q(db, `UPDATE site_notifications SET staff_chat_id='', staff_code_hash=NULL, staff_code_expires=0 WHERE site_id=?`, siteId).run();
     return json({ ok: true });
   }
+  if (!bookingsEnabled(env)) fail(404, 'Раздел не найден.');
   const enabled = optionalFlag(await body(request, 1024), 'guest_enabled');
   if (enabled === null) fail(400, 'Укажите, нужно ли отправлять уведомления гостям.');
   if (enabled) await ensureTelegramNotifications(env);
@@ -1249,16 +1257,18 @@ async function telegramNotificationWebhook(request, env) {
   const reply = (text) => json({ method: 'sendMessage', chat_id: chatId, text });
   if (message.text.trim() === '/stop') {
     await q(db, "UPDATE site_bookings SET telegram_chat_id='' WHERE telegram_chat_id=?", String(chatId)).run();
-    return reply('Уведомления гостя отключены. Служебные оповещения можно отключить в панели Nefio.');
+    return bookingsEnabled(env) ? reply('Уведомления гостя отключены. Служебные оповещения можно отключить в панели Nefio.') : json({ ok: true });
   }
   const start = /^\/start\s+(staff|guest)_([A-Za-z0-9_-]{32,43})$/.exec(message.text.trim());
-  if (!start) return json({ ok: true });
+  if (!start || (start[1] === 'guest' && !bookingsEnabled(env))) return json({ ok: true });
   const hash = await digest(start[2]);
   const now = nowSeconds();
   if (start[1] === 'staff') {
     const linked = await q(db, `UPDATE site_notifications SET staff_chat_id=?, staff_code_hash=NULL, staff_code_expires=0
       WHERE staff_code_hash=? AND staff_code_expires>? RETURNING site_id`, String(chatId), hash, now).first();
-    return reply(linked ? 'Чат подключён. Сюда будут приходить уведомления о новых заявках и приватных отзывах.' : 'Ссылка уже использована или истекла. Создайте новую в панели Nefio.');
+    if (!linked) return reply('Ссылка уже использована или истекла. Создайте новую в панели Nefio.');
+    const topics = bookingsEnabled(env) ? 'новых заявках и приватных отзывах' : 'новых приватных отзывах';
+    return reply(`Чат подключён. Сюда будут приходить уведомления о ${topics}.`);
   }
   const linked = await q(db, `UPDATE site_bookings SET telegram_chat_id=?, telegram_code_hash=NULL
     WHERE telegram_code_hash=? AND visit_at>? AND EXISTS (
@@ -1433,6 +1443,8 @@ async function passwordSettings(request, url, env, user, email, site = null) {
 
 async function api(request, url, env) {
   const db = env.DB;
+  const includeBookings = bookingsEnabled(env);
+  if (!includeBookings && /^\/api\/bookings(?:\/|$)/.test(url.pathname)) fail(404, 'Раздел не найден.');
   const feedback = url.pathname.match(/^\/api\/feedback\/([a-z0-9-]+)$/);
   if (feedback && request.method === 'POST') return recordFeedback(request, url, db, feedback[1]);
   const booking = url.pathname.match(/^\/api\/bookings\/([a-z0-9-]+)$/);
@@ -1442,7 +1454,7 @@ async function api(request, url, env) {
     user, ownerConfigured: !!env.OWNER_EMAIL || !!env.DEMO_MODE, googleAvailable: googleReady(env, url),
     telegramAvailable: oidcReady(oidcProviders.telegram, env, url),
     smsAvailable: messagesReady('sms', env, url), viberAvailable: messagesReady('viber', env, url),
-    selfHosted: !!env.SELF_HOSTED, passwordAvailable: passwordReady(env, url),
+    selfHosted: !!env.SELF_HOSTED, passwordAvailable: passwordReady(env, url), bookingsEnabled: includeBookings,
   });
   if (!user) fail(401, 'Войдите в панель управления.');
   const method = request.method;
@@ -1458,7 +1470,7 @@ async function api(request, url, env) {
     try { email = normalizeEmail(decodeURIComponent(adminPassword[2])); } catch { fail(400, 'Некорректный адрес.'); }
     return passwordSettings(request, url, env, user, email, site);
   }
-  if (url.pathname === '/api/overview' && method === 'GET') return json(await overview(db, user, url));
+  if (url.pathname === '/api/overview' && method === 'GET') return json(await overview(db, user, url, includeBookings));
   if (url.pathname === '/api/feedback' && method === 'GET') return feedbackInbox(db, url.searchParams, siteScope(user));
   if (url.pathname === '/api/bookings/summary' && method === 'GET') return bookingSummary(db, siteScope(user));
   if (url.pathname === '/api/bookings' && method === 'GET') return bookingsInbox(db, url.searchParams, siteScope(user));
@@ -1471,6 +1483,7 @@ async function api(request, url, env) {
   const route = url.pathname.match(/^\/api\/sites\/([a-z0-9-]+)(?:\/(items|services|admins|tips|website|feedback|bookings|theme|guest|notifications)(?:\/([^/]+))?)?$/);
   if (!route) fail(404, 'Раздел не найден.');
   const [, slug, section, key] = route;
+  if (section === 'bookings' && !includeBookings) fail(404, 'Раздел не найден.');
   const site = await allowedSite(db, user, slug);
   if (section === 'notifications' && !key) {
     if (method === 'GET') return json(await notificationState(env, site.id));
@@ -1488,7 +1501,7 @@ async function api(request, url, env) {
       'FROM site_admins a LEFT JOIN admin_profiles p ON p.email=a.email WHERE a.site_id=? ORDER BY p.first_name, p.last_name, a.email', site.id) : [];
     const tips = user.role === 'owner' ? getTipForm(await tipSettings(db, site.id), env) : null;
     const unreadFeedback = (await q(db, 'SELECT COUNT(*) AS count FROM site_feedback WHERE site_id=? AND read_at IS NULL', site.id).first()).count;
-    return json({ user, site: siteWithPhotos(site, true), items, menuOrderVersion: rows[0].menu_order_version, admins, tips, unreadFeedback });
+    return json({ user, site: siteWithPhotos(site, true, includeBookings), items, menuOrderVersion: rows[0].menu_order_version, admins, tips, unreadFeedback });
   }
   if (section === 'feedback' && !key && method === 'GET') return feedbackInbox(db, url.searchParams, { filter: '', args: [] }, site.id);
   if (section === 'feedback' && key && method === 'PUT') {
@@ -1514,7 +1527,7 @@ async function api(request, url, env) {
     return json({ ok: true });
   }
   if (section === 'guest' && !key && method === 'PUT') {
-    await saveGuestLayout(request, db, site);
+    await saveGuestLayout(request, db, site, includeBookings);
     return json({ ok: true });
   }
   if (section === 'guest' && key === 'offer' && method === 'PUT') {
@@ -1831,8 +1844,9 @@ async function publicPage(request, url, env, assets, ctx) {
     if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, 'menu', source));
     return redirect(external);
   }
+  const includeBookings = bookingsEnabled(env);
   const { nfc_key, website_url, hidden_links, guest_version, maps_url, show_maps, yandex_review_url, google_review_url,
-    show_offer, offer_title, offer_description, ...publicSite } = siteWithPhotos(site, !!previewAllowed);
+    show_offer, offer_title, offer_description, ...publicSite } = siteWithPhotos(site, !!previewAllowed, includeBookings);
   for (const key of hidden_links) delete publicSite[key];
   if (site.show_hours === 0) delete publicSite.opening_hours;
   if (site.show_wifi === 0) {
@@ -1852,8 +1866,8 @@ async function publicPage(request, url, env, assets, ctx) {
   const response = shell(assets, { view: catalog?.kind ?? 'public', site: publicSite,
     items: items.map((item) => itemWithPhoto(item, !!previewAllowed)), tips,
     reviewProviders: catalog ? [] : reviewProviders(site), query, draftPreview: site.status === 'draft',
-    bookingTelegramAvailable: !catalog && !previewAllowed && !!site.show_booking && telegramNotificationsReady(env) &&
-      !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) });
+    ...(includeBookings && { bookingTelegramAvailable: !catalog && !previewAllowed && !!site.show_booking && telegramNotificationsReady(env) &&
+      !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) }) });
   if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, catalog ? 'menu' : 'visit', source));
   return response;
 }
@@ -1894,9 +1908,17 @@ export function createApp(assets) {
           } });
         }
         if (path === '/favicon.ico') return new Response(null, { status: 204 });
-        if (path === '/about' || path === '/about/') return htmlResponse(request.method === 'HEAD' ? null : assets['about.html'].text);
+        if (path === '/about' || path === '/about/') {
+          const includeBookings = bookingsEnabled(env);
+          const about = assets['about.html'].text
+            .replace('<!--booking-meta-->', includeBookings ? ', бронирование' : '')
+            .replace('<!--booking-title-->Онлайн-запись', includeBookings ? 'Бронь и запись' : 'Онлайн-запись')
+            .replace('<!--booking-intro-->Ведите', includeBookings ? 'Принимайте заявки на столик или ведите' : 'Ведите');
+          return htmlResponse(request.method === 'HEAD' ? null : about);
+        }
         if (path === '/calculator' || path === '/calculator/') return htmlResponse(request.method === 'HEAD' ? null : assets['calculator.html'].text);
         const legacySection = path.match(/^\/admin\/sites\/([a-z0-9-]+)\/(bookings|feedback|analytics|tips)\/?$/);
+        if (!bookingsEnabled(env) && (legacySection?.[2] === 'bookings' || /^\/admin\/bookings(?:\/|$)/.test(path))) return redirect('/admin');
         if (legacySection) return redirect('/admin/' + legacySection[2] + '?site=' + legacySection[1]);
         if ((path === '/' && !url.searchParams.has('nfc')) || path === '/admin' || path.startsWith('/admin/')) return shell(assets);
         return await publicPage(request, url, env, assets, ctx);

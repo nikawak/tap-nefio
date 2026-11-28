@@ -1,5 +1,7 @@
+import { bookingsEnabled } from './features.js';
+
 function senderSettings(env) {
-  if (env.DEMO_MODE) return null;
+  if (!bookingsEnabled(env) || env.DEMO_MODE) return null;
   const apiKey = env.RESEND_API_KEY?.trim();
   const from = env.BOOKING_EMAIL_FROM?.trim();
   try {

@@ -21,7 +21,7 @@ function fixture(t) {
   db.prepare(`UPDATE sites SET show_booking=1, show_reviews=1, google_review_url='https://maps.example.test/'
     WHERE id='moka'`).run();
   const env = {
-    DB: databaseBinding(db), OWNER_EMAIL: 'owner@example.test', TAP_PUBLIC_ORIGIN: origin,
+    DB: databaseBinding(db), OWNER_EMAIL: 'owner@example.test', TAP_PUBLIC_ORIGIN: origin, BOOKINGS_ENABLED: '1',
     TELEGRAM_BOT_TOKEN: '123456:fixture-not-a-real-bot-token', TELEGRAM_BOT_USERNAME: 'NefioFixtureBot',
     TELEGRAM_WEBHOOK_SECRET: 'fixture-secret-used-only-in-tests',
   };
@@ -161,6 +161,30 @@ test('setup leaves a bot already attached to another application alone', async (
   const { settings } = mockTelegram(t, { existingWebhook: 'https://external.example.test/hook' });
   assert.equal((await request(config, { method: 'POST', role: 'owner' })).status, 409);
   assert.deepEqual(settings, []);
+});
+
+test('pausing bookings keeps queued booking notices and continues delivering private feedback', async (t) => {
+  const { db, env, request, telegram } = fixture(t);
+  const { messages } = mockTelegram(t);
+  Object.assign(env, { RESEND_API_KEY: 'fixture-only', BOOKING_EMAIL_FROM: 'Nefio <bookings@example.test>' });
+  db.prepare("INSERT INTO site_notifications (site_id, guest_enabled, staff_chat_id) VALUES ('moka', 1, '101')").run();
+  const data = sampleBooking();
+  assert.equal((await request(bookingPath, { method: 'POST', data })).status, 201);
+  delete env.BOOKINGS_ENABLED;
+  assert.deepEqual(await (await request(config, { role: 'owner' })).json(), { ready: true, staffConnected: true });
+  assert.equal((await request(config, { role: 'owner', method: 'PUT', data: { guest_enabled: false } })).status, 404);
+  assert.deepEqual(await (await telegram(202, '/start guest_' + data.telegram_code)).json(), { ok: true });
+  assert.ok(db.prepare('SELECT telegram_code_hash FROM site_bookings WHERE id=?').get(data.id).telegram_code_hash);
+  const review = { id: crypto.randomUUID(), rating: 2, comment: 'Проверка', guest_name: 'Алина' };
+  assert.equal((await request('/api/feedback/moka-coffee', { method: 'POST', data: review })).status, 201);
+  await Promise.all([deliverTelegramNotifications(env), deliverBookingEmails(env)]);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].text, /\/admin\/feedback/);
+  assert.equal(db.prepare("SELECT attempts FROM telegram_notifications WHERE kind='staff_booking'").get().attempts, 0);
+  assert.equal(db.prepare('SELECT attempts FROM booking_email_notifications').get().attempts, 0);
+  env.BOOKINGS_ENABLED = '1';
+  await deliverTelegramNotifications(env);
+  assert.match(messages[1].text, /\/admin\/bookings/);
 });
 
 test('booking emails retry safely and are scoped to currently assigned administrators', async (t) => {
