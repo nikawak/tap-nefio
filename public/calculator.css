@@ -22,13 +22,13 @@ legend.calculator-label { margin-bottom: .55rem; }
   display: grid; grid-template-columns: 1.125rem minmax(0, 1fr) auto; align-items: center;
   gap: .65rem; min-height: 3.25rem; padding: .65rem .8rem; border: 1px solid var(--about-line); border-radius: .75rem; cursor: pointer;
 }
-.calculator-option:has(:checked) { border-color: var(--about-green); background: #edf3e6; }
+.calculator-option:has(:checked) { border-color: var(--about-green); background: var(--about-soft); }
 .calculator-option input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--about-dark); }
 .calculator-option small { display: block; color: var(--about-muted); font-size: .875rem; }
 .calculator-option-price { color: var(--about-dark); font-weight: 700; text-align: right; }
 .calculator-note, .calculator-hint, .calculator-error { font-size: .9375rem; }
 .calculator-note { color: var(--about-muted); }
-.calculator-hint { padding: .65rem .8rem; border-radius: .65rem; background: #e1ecd9; color: var(--about-dark); }
+.calculator-hint { padding: .65rem .8rem; border-radius: .65rem; background: var(--about-soft); color: var(--about-dark); }
 
 .calculator-summary { background: var(--about-dark); color: var(--about-paper); }
 .calculator-summary h2, .calculator-tariffs h2 { font-size: clamp(1.35rem, 2.45vw, 1.9rem); line-height: 1.15; letter-spacing: -.025em; }
@@ -36,8 +36,8 @@ legend.calculator-label { margin-bottom: .55rem; }
 .calculator-breakdown > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .9rem; padding-block: .65rem; border-bottom: 1px solid #ffffff30; }
 .calculator-breakdown dt { overflow-wrap: anywhere; }
 .calculator-breakdown dd { font-weight: 650; font-variant-numeric: tabular-nums; }
-.calculator-total label { display: block; }
-.calculator-total output { display: block; color: var(--about-accent); font-size: clamp(2rem, 5vw, 3.8rem); font-weight: 750; letter-spacing: -.05em; line-height: 1.1; overflow-wrap: anywhere; }
+.calculator-total label { display: block; margin-bottom: .25rem; font-weight: 600; }
+.calculator-total output { display: block; color: var(--about-accent); font-size: clamp(2.25rem, 5vw, 4rem); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.04em; line-height: 1.1; overflow-wrap: anywhere; }
 .calculator-payment { margin-top: .65rem; color: #d8e6d7; font-size: .9375rem; }
 
 .calculator-tariffs { max-width: 42rem; margin-top: clamp(2rem, 5vw, 4rem); scroll-margin-top: 1rem; }
@@ -47,7 +47,9 @@ legend.calculator-label { margin-bottom: .55rem; }
 .calculator-tariffs thead th { color: var(--about-muted); font-size: .9375rem; }
 .calculator-tariffs th:last-child, .calculator-tariffs td { text-align: right; }
 .calculator-tariffs tbody th { font-weight: 600; }
-.calculator-tariffs tr[aria-current=true] { background: #e1ecd9; color: var(--about-dark); font-weight: 700; }
+.calculator-tariffs tr[aria-current=true] { background: var(--about-soft); color: var(--about-dark); }
+.calculator-tariffs tr[aria-current=true] > th { box-shadow: inset 3px 0 var(--about-green); }
+.calculator-tariffs tr[aria-current=true] > td { font-weight: 700; }
 
 @media (max-width: 740px) {
   .calculator-grid { grid-template-columns: minmax(0, 1fr); }

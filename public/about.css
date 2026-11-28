@@ -4,10 +4,11 @@
   --about-paper: #fbfcf7;
   --about-ink: #15251e;
   --about-muted: #4d5e53;
-  --about-green: #24684e;
+  --about-green: #1d6c50;
   --about-dark: #123d30;
   --about-line: #cdd7cb;
-  --about-accent: #ddf59d;
+  --about-accent: #dff7a0;
+  --about-soft: #e3eed9;
   --about-gutter: clamp(1rem, 4vw, 3rem);
 }
 
@@ -37,8 +38,8 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .55rem 1rem;
   border: 1px solid transparent; border-radius: .75rem; font-weight: 650; text-align: center;
 }
-.about-button-primary { background: var(--about-dark); color: white; }
-.about-button-primary:hover { background: var(--about-green); }
+.about-button-primary { padding-inline: 1.25rem; background: var(--about-green); color: white; }
+.about-button-primary:hover { background: var(--about-dark); }
 .about-button-outline { border-color: var(--about-line); }
 .about-button-outline:hover { border-color: var(--about-green); background: var(--about-paper); }
 
@@ -89,7 +90,7 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
 .about-steps li + li { border-left: 1px solid var(--about-line); }
 .about-steps li::before {
   content: counter(about-step); display: grid; width: 2.1rem; aspect-ratio: 1; place-items: center;
-  margin-bottom: .8rem; border-radius: .6rem; background: #e1ecd9; color: var(--about-dark); font-weight: 700;
+  margin-bottom: .8rem; border-radius: .6rem; background: var(--about-soft); color: var(--about-green); font-weight: 700;
 }
 .about-steps h3, .about-features dt { font-size: clamp(1.05rem, 1.7vw, 1.32rem); line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
 .about-steps p, .about-features dd { margin-top: .4rem; color: var(--about-muted); }
@@ -103,6 +104,7 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
 .about-demo-caption h3 { font-size: clamp(1.55rem, 3vw, 2rem); font-weight: 750; letter-spacing: -.035em; line-height: 1.1; }
 .about-demo-caption div > span { display: block; margin-bottom: .2rem; color: var(--about-muted); font-size: .875rem; font-weight: 600; }
 .about-demo-action { color: var(--about-green); font-size: .9375rem; font-weight: 650; text-decoration: underline; text-underline-offset: .23em; }
+.about-demo:hover .about-demo-action, .about-demo:focus-visible .about-demo-action { text-decoration-thickness: 2px; }
 
 .about-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
 .about-features > div { padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid var(--about-line); border-radius: .85rem; background: var(--about-paper); }
