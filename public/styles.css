@@ -716,11 +716,29 @@ button.public-button { width: 100%; text-align: left; }
 @media (prefers-reduced-motion: no-preference) {
   html:has(.landing-menu) { scroll-behavior: smooth; }
 
-  .landing:not(.landing-menu) .public-hero-inner > * { animation: venue-identity-in 240ms var(--ease); }
-  @keyframes venue-identity-in { from { opacity: .62; translate: 0 7px; } }
+  .landing:not(.landing-menu) .public-cover { animation: venue-cover-in 750ms var(--ease) backwards; }
+  .landing:not(.landing-menu) .public-hero-inner > .site-icon { animation: venue-logo-in 550ms var(--ease) 45ms backwards; }
+  .landing:not(.landing-menu) .public-identity {
+    --venue-enter-y: 34px;
+    animation: venue-block-in 625ms var(--ease) 95ms backwards;
+  }
 
-  .landing:not(.landing-menu) .public-content > .public-actions { animation: venue-actions-in 230ms var(--ease) 35ms backwards; }
-  @keyframes venue-actions-in { from { opacity: .78; translate: 0 6px; } }
+  .landing:not(.landing-menu) .motion-awaiting:not(:focus-within) { opacity: 0; }
+  .landing:not(.landing-menu) .motion-enter {
+    animation: venue-block-in 565ms var(--ease) calc(var(--venue-initial-delay, 0ms) + var(--venue-block-delay, 0ms)) backwards;
+  }
+  .landing:not(.landing-menu) .motion-initial { --venue-initial-delay: 135ms; }
+  .landing:not(.landing-menu) .public-actions > :nth-child(3n + 2) { --venue-block-delay: 55ms; }
+  .landing:not(.landing-menu) .public-actions > :nth-child(3n) { --venue-block-delay: 95ms; }
+  .landing:not(.landing-menu) .public-footer { --venue-enter-y: 14px; }
+
+  @keyframes venue-cover-in {
+    from { opacity: .4; clip-path: inset(0 100% 0 0); scale: 1.07; }
+    to { clip-path: inset(0); }
+  }
+  @keyframes venue-logo-in { from { opacity: .28; translate: 0 24px; scale: .885; } }
+  @keyframes venue-block-in { from { opacity: .22; translate: 0 var(--venue-enter-y, 26px); } }
+  @keyframes venue-identity-in { from { opacity: .62; translate: 0 7px; } }
 
   .landing-body :is(a.public-button, button.public-button, summary.public-button, .public-social, .public-categories a, .public-item) {
     transition: scale 180ms var(--ease), background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;

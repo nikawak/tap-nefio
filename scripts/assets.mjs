@@ -6,6 +6,7 @@ const types = {
   'about.html': 'text/html; charset=utf-8',
   'about.css': 'text/css; charset=utf-8',
   'about.js': 'text/javascript; charset=utf-8',
+  'page-motion.js': 'text/javascript; charset=utf-8',
   'about-nfc.jpg': 'image/jpeg',
   'calculator.html': 'text/html; charset=utf-8',
   'calculator.css': 'text/css; charset=utf-8',
@@ -32,6 +33,9 @@ export function readAssets() {
     assets[page].text = assets[page].text.replaceAll('/assets/icons.svg#', `/assets/icons.svg?v=${iconsVersion}#`);
   }
   const version = (name) => createHash('sha256').update(assets[name].text).digest('hex').slice(0, 12);
+  for (const name of ['about.js', 'app.js']) {
+    assets[name].text = assets[name].text.replace('./page-motion.js', './page-motion.js?v=' + version('page-motion.js'));
+  }
   assets['calculator.js'].text = assets['calculator.js'].text.replace('./order-pricing.js', './order-pricing.js?v=' + version('order-pricing.js'));
   for (const name of ['app.js', 'styles.css', 'about.css', 'about.js', 'calculator.css', 'calculator.js']) {
     const path = '/assets/' + name;

@@ -156,24 +156,24 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   .about-steps li:last-child { margin-top: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .about-header::after { transform-origin: left; animation: about-rule-in 640ms var(--about-motion-ease) backwards; }
-  .about-intro > *, .about-enter {
-    animation: about-block-in var(--about-enter-duration, 500ms) var(--about-motion-ease) var(--about-enter-delay, 0ms) backwards;
+  .about-header::after { transform-origin: left; animation: about-rule-in 725ms var(--about-motion-ease) backwards; }
+  .about-intro > *, .motion-enter {
+    animation: about-block-in var(--about-enter-duration, 600ms) var(--about-motion-ease) var(--about-enter-delay, 0ms) backwards;
   }
-  .about-intro h1 { --about-enter-duration: 575ms; --about-enter-y: 36px; --about-enter-opacity: .2; }
-  .about-intro p { --about-enter-delay: 85ms; --about-enter-opacity: .3; }
-  .about-actions { --about-enter-delay: 155ms; --about-enter-opacity: .45; }
-  .about-stage-photo { animation: about-photo-in 660ms var(--about-motion-ease) 30ms backwards; }
-  .about-phone { animation: about-phone-in 550ms var(--about-motion-ease) 135ms backwards; }
+  .about-intro h1 { --about-enter-duration: 680ms; --about-enter-y: 44px; --about-enter-opacity: .16; }
+  .about-intro p { --about-enter-delay: 100ms; --about-enter-opacity: .26; }
+  .about-actions { --about-enter-delay: 180ms; --about-enter-opacity: .4; }
+  .about-stage-photo { animation: about-photo-in 790ms var(--about-motion-ease) 35ms backwards; }
+  .about-phone { animation: about-phone-in 670ms var(--about-motion-ease) 155ms backwards; }
 
-  .about-awaiting:not(:focus-within) { opacity: 0; }
-  .about-steps > li { --about-enter-x: -18px; --about-enter-y: 20px; }
-  .about-demo { --about-enter-y: 42px; --about-enter-scale: .955; --about-enter-duration: 560ms; }
-  .about-features > div { --about-enter-y: 32px; --about-enter-scale: .95; }
-  .about-faq > details { --about-enter-x: 18px; --about-enter-y: 12px; --about-enter-duration: 420ms; }
-  .about-cta { --about-enter-y: 38px; --about-enter-scale: .975; --about-enter-duration: 560ms; }
-  .about-footer { --about-enter-y: 14px; --about-enter-duration: 380ms; }
-  .about-faq summary svg { transition: transform 240ms var(--about-motion-ease); }
+  .motion-awaiting:not(:focus-within) { opacity: 0; }
+  .about-steps > li { --about-enter-x: -22px; --about-enter-y: 25px; }
+  .about-demo { --about-enter-y: 52px; --about-enter-scale: .945; --about-enter-duration: 680ms; }
+  .about-features > div { --about-enter-y: 39px; --about-enter-scale: .94; }
+  .about-faq > details { --about-enter-x: 22px; --about-enter-y: 16px; --about-enter-duration: 500ms; }
+  .about-cta { --about-enter-y: 46px; --about-enter-scale: .965; --about-enter-duration: 650ms; }
+  .about-footer { --about-enter-y: 18px; --about-enter-duration: 460ms; }
+  .about-faq summary svg { transition: transform 270ms var(--about-motion-ease); }
   .about-faq summary:focus-visible svg { transition: none; }
   .about-button { transition: scale 180ms var(--about-motion-ease); }
   .about-button:active:not(:focus-visible) { scale: .97; transition-duration: 90ms; }
@@ -181,7 +181,7 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
     .about-faq details::details-content {
       opacity: 0; overflow: clip;
-      transition: opacity 210ms var(--about-motion-ease), content-visibility 210ms allow-discrete;
+      transition: opacity 235ms var(--about-motion-ease), content-visibility 235ms allow-discrete;
     }
     .about-faq details[open]::details-content { opacity: 1; }
     .about-faq details:has(summary:focus-visible)::details-content { transition: none; }
@@ -190,7 +190,7 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
     .about-faq details { interpolate-size: allow-keywords; }
     .about-faq details::details-content {
       block-size: 0;
-      transition: block-size 260ms var(--about-motion-ease), opacity 210ms var(--about-motion-ease), content-visibility 260ms allow-discrete;
+      transition: block-size 300ms var(--about-motion-ease), opacity 235ms var(--about-motion-ease), content-visibility 300ms allow-discrete;
     }
     .about-faq details[open]::details-content { block-size: auto; }
   }
@@ -198,32 +198,32 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   @keyframes about-block-in {
     from {
       opacity: var(--about-enter-opacity, .08);
-      transform: translate(var(--about-enter-x, 0px), var(--about-enter-y, 28px)) scale(var(--about-enter-scale, 1));
+      transform: translate(var(--about-enter-x, 0px), var(--about-enter-y, 34px)) scale(var(--about-enter-scale, 1));
     }
   }
   @keyframes about-rule-in { from { transform: scaleX(.25); opacity: 0; } }
   @keyframes about-photo-in {
-    from { clip-path: inset(0 100% 0 0); opacity: .35; transform: scale(1.08); }
+    from { clip-path: inset(0 100% 0 0); opacity: .28; transform: scale(1.11); }
     to { clip-path: inset(0); }
   }
   @keyframes about-phone-in {
-    from { opacity: 0; transform: translate(25px, 34px) rotate(14deg) scale(.91); }
+    from { opacity: 0; transform: translate(32px, 42px) rotate(17deg) scale(.88); }
   }
 }
 @media (min-width: 681px) and (prefers-reduced-motion: no-preference) {
-  .about-steps > :nth-child(2), .about-demo:nth-child(2), .about-features > :nth-child(3n + 2) { --about-enter-delay: 65ms; }
-  .about-steps > :nth-child(3), .about-features > :nth-child(3n) { --about-enter-delay: 112ms; }
+  .about-steps > :nth-child(2), .about-demo:nth-child(2), .about-features > :nth-child(3n + 2) { --about-enter-delay: 75ms; }
+  .about-steps > :nth-child(3), .about-features > :nth-child(3n) { --about-enter-delay: 128ms; }
 }
 @media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
-  .about-steps > li, .about-faq > details { --about-enter-x: 0px; --about-enter-y: 22px; }
-  .about-intro h1 { --about-enter-y: 28px; }
+  .about-steps > li, .about-faq > details { --about-enter-x: 0px; --about-enter-y: 27px; }
+  .about-intro h1 { --about-enter-y: 34px; }
 }
 @media (min-width: 391px) and (max-width: 680px) and (prefers-reduced-motion: no-preference) {
-  .about-steps > :nth-child(2), .about-features > :nth-child(even) { --about-enter-delay: 65ms; }
+  .about-steps > :nth-child(2), .about-features > :nth-child(even) { --about-enter-delay: 75ms; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .about-phone { transition: transform 220ms var(--about-motion-ease); }
+  .about-phone { transition: transform 250ms var(--about-motion-ease); }
   .about-phone:hover { transform: rotate(2deg) translateY(-2%); }
-  .about-demo > img { transition: transform 450ms var(--about-motion-ease); }
-  .about-demo:hover > img { transform: scale(1.045); }
+  .about-demo > img { transition: transform 500ms var(--about-motion-ease); }
+  .about-demo:hover > img { transform: scale(1.055); }
 }

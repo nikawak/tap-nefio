@@ -1023,6 +1023,13 @@ function landing(model) {
       const item = model.items.find((entry) => entry.id === button.dataset.menuItem);
       if (item) publicItemDialog(item, site.currency);
     });
+  } else if (typeof IntersectionObserver !== 'undefined' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const renderedAt = performance.now();
+    import('./page-motion.js').then(({ revealBlocks }) => {
+      revealBlocks(app, '.public-content > .public-actions > *, .public-footer', {
+        animateVisible: performance.now() - renderedAt < 150,
+      });
+    }).catch(() => { /* Guest actions are available immediately without scroll animations. */ });
   }
 }
 
