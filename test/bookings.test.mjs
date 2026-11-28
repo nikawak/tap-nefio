@@ -50,6 +50,11 @@ test('only enabled published venues accept bookings, and assigned staff can proc
   assert.deepEqual((await (await fetch('/api/bookings')).json()).bookings.map(({ id, site_slug }) => [id, site_slug]), [[data.id, 'moka-coffee']]);
   assert.deepEqual((await (await fetch('/api/bookings?site=basilico')).json()).bookings, []);
   assert.deepEqual((await (await fetch('/api/bookings?site=basilico', { role: 'owner' })).json()).bookings.map(({ id }) => id), [other.id]);
+  const summary = async (role = 'manager') => (await fetch('/api/bookings/summary', { role })).json();
+  const managerSummary = await summary();
+  assert.equal(managerSummary.pending, 1);
+  assert.ok(managerSummary.latest.endsWith('/' + data.id));
+  assert.equal((await summary('owner')).pending, 2);
   assert.equal((await fetch('/admin/sites/moka-coffee/bookings')).headers.get('Location'), '/admin/bookings?site=moka-coffee');
   assert.ok(!JSON.stringify(await model()).includes(data.guest_name));
   assert.equal((await fetch('/api/sites/basilico/bookings')).status, 404);
@@ -64,6 +69,8 @@ test('only enabled published venues accept bookings, and assigned staff can proc
   assert.equal((await update('confirmed')).status, 200);
   assert.equal((await update('declined')).status, 409);
   assert.deepEqual((await (await fetch(inbox + '?status=pending')).json()).bookings, []);
+  assert.deepEqual(await summary(), { pending: 0, latest: null });
+  assert.equal((await summary('owner')).pending, 1);
 
   assert.equal((await configure(false, true)).status, 200);
   assert.equal((await model()).site.show_booking, 0);

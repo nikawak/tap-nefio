@@ -56,7 +56,7 @@ async function notificationMessage(env, job, now) {
       link_preview_options: { is_disabled: true } };
   }
 
-  const expected = job.kind === 'guest_reminder' ? 'confirmed' : job.kind.slice('guest_'.length);
+  const expected = job.kind.slice('guest_'.length);
   const booking = await db.prepare(`SELECT s.name, b.telegram_chat_id, b.visit_at FROM site_bookings b
     JOIN sites s ON s.id=b.site_id JOIN site_notifications n ON n.site_id=b.site_id
     WHERE b.site_id=? AND b.id=? AND n.guest_enabled=1 AND b.telegram_chat_id <> '' AND b.status=? AND b.visit_at>?`)
@@ -64,7 +64,7 @@ async function notificationMessage(env, job, now) {
   if (!booking) return null;
   const heading = {
     guest_confirmed: 'Бронь столика подтверждена', guest_declined: 'Заведение отклонило заявку',
-    guest_cancelled: 'Бронь столика отменена', guest_reminder: 'Напоминание о брони столика',
+    guest_cancelled: 'Бронь столика отменена',
   }[job.kind];
   const when = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Europe/Minsk' })
     .format(new Date(booking.visit_at * 1000));

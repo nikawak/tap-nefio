@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { readAssets } from '../scripts/assets.mjs';
 import { seedDemo } from '../scripts/demo.mjs';
 import { databaseBinding, openDatabase } from '../scripts/node-runtime.mjs';
+import { deliverBookingEmails } from '../src/booking-email.js';
 import { deliverTelegramNotifications, telegramWebhookPath } from '../src/telegram-notifications.js';
 import { createApp, todayOffset } from '../src/worker.js';
 
@@ -78,7 +79,7 @@ test('staff and guests connect separately, and retries keep one booking and one 
   assert.equal((await request(config)).status, 401);
   assert.equal((await request(config, { method: 'POST', role: 'manager' })).status, 403);
   const ownerAction = (method, data) => request(config, { method, role: 'owner', data });
-  assert.deepEqual(await (await ownerAction('GET')).json(), { ready: true, staffConnected: false, guestEnabled: false });
+  assert.deepEqual(await (await ownerAction('GET')).json(), { ready: true, staffConnected: false, guestEnabled: false, emailReady: false });
 
   const staff = new URL((await (await ownerAction('POST')).json()).telegram).searchParams.get('start');
   assert.deepEqual(settings[0], { url: origin + telegramWebhookPath, secret_token: env.TELEGRAM_WEBHOOK_SECRET, allowed_updates: ['message'] });
@@ -87,7 +88,7 @@ test('staff and guests connect separately, and retries keep one booking and one 
   assert.match((await (await telegram(101, '/start ' + staff)).json()).text, /Чат подключён/);
   assert.match((await (await telegram(303, '/start ' + staff)).json()).text, /уже использована/);
   assert.equal((await ownerAction('PUT', { guest_enabled: true })).status, 200);
-  assert.deepEqual(await (await ownerAction('GET')).json(), { ready: true, staffConnected: true, guestEnabled: true });
+  assert.deepEqual(await (await ownerAction('GET')).json(), { ready: true, staffConnected: true, guestEnabled: true, emailReady: false });
 
   const data = sampleBooking();
   const submit = (body) => request(bookingPath, { method: 'POST', data: body });
@@ -104,8 +105,7 @@ test('staff and guests connect separately, and retries keep one booking and one 
   const reminder = db.prepare("SELECT due_at, expires_at FROM telegram_notifications WHERE subject_id=? AND kind='guest_reminder'").get(id);
   const visit = db.prepare('SELECT visit_at FROM site_bookings WHERE id=?').get(id).visit_at;
   assert.equal(visit, Date.parse(data.visit_date + 'T15:30:00Z') / 1000);
-  assert.equal(reminder.due_at, visit - 7200);
-  assert.equal(reminder.expires_at, visit - 900);
+  assert.equal(reminder, undefined);
 
   const review = { id: crypto.randomUUID(), rating: 2, comment: 'Приватный текст', guest_name: 'Алина' };
   const feedback = () => request('/api/feedback/moka-coffee', { method: 'POST', data: review });
@@ -124,13 +124,12 @@ test('staff and guests connect separately, and retries keep one booking and one 
   assert.doesNotMatch(sent, /Конфиденциальное имя|375290000001|Приватный текст|Личный комментарий/);
   assert.match(messages.find(({ chat_id }) => chat_id === '202').text, /Бронь столика подтверждена.*\n.*18:30/);
   assert.equal((await update(id, 'cancelled')).status, 200);
-  db.prepare("UPDATE telegram_notifications SET due_at=0 WHERE subject_id=? AND kind='guest_reminder'").run(id);
   await deliverTelegramNotifications(env);
   assert.equal(messages.filter(({ text }) => text.includes('отменена')).length, 1);
   assert.equal(messages.filter(({ text }) => text.includes('Напоминание')).length, 0);
 });
 
-test('delivery retries throttled events, sends due reminders and respects guest opt-out', async (t) => {
+test('delivery retries throttled staff alerts and respects guest opt-out', async (t) => {
   const { db, env, request, update, telegram } = fixture(t);
   let throttle = true;
   const { messages } = mockTelegram(t, { send(body) {
@@ -147,9 +146,9 @@ test('delivery retries throttled events, sends due reminders and respects guest 
   const pending = db.prepare("SELECT done, due_at FROM telegram_notifications WHERE subject_id=? AND kind='staff_booking'").get(data.id);
   assert.equal(pending.done, 0);
   assert.ok(pending.due_at >= now() + 118);
-  db.prepare("UPDATE telegram_notifications SET due_at=0 WHERE subject_id=? AND kind IN ('guest_reminder','staff_booking')").run(data.id);
+  db.prepare("UPDATE telegram_notifications SET due_at=0 WHERE subject_id=? AND kind='staff_booking'").run(data.id);
   await deliverTelegramNotifications(env);
-  assert.equal(messages.filter(({ text }) => text.includes('Напоминание')).length, 1);
+  assert.equal(messages.filter(({ text }) => text.includes('Напоминание')).length, 0);
   assert.equal(messages.filter(({ text }) => text.includes('Новая заявка')).length, 2);
   await telegram(202, '/stop');
   await update(data.id, 'cancelled');
@@ -162,4 +161,49 @@ test('setup leaves a bot already attached to another application alone', async (
   const { settings } = mockTelegram(t, { existingWebhook: 'https://external.example.test/hook' });
   assert.equal((await request(config, { method: 'POST', role: 'owner' })).status, 409);
   assert.deepEqual(settings, []);
+});
+
+test('booking emails retry safely and are scoped to currently assigned administrators', async (t) => {
+  const { db, env, request, update } = fixture(t);
+  Object.assign(env, { RESEND_API_KEY: 'fixture-only', BOOKING_EMAIL_FROM: 'Nefio <bookings@example.test>' });
+  const addAdmin = db.prepare('INSERT INTO site_admins (site_id, email) VALUES (?, ?)');
+  addAdmin.run('moka', 'second@example.test');
+  addAdmin.run('moka', 'removed@example.test');
+  addAdmin.run('basil', 'other@example.test');
+  const sent = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    assert.equal(init.redirect, 'manual');
+    const message = JSON.parse(init.body);
+    sent.push({ ...message, key: init.headers['Idempotency-Key'] });
+    if (message.to[0] === 'manager@demo.tap' && sent.filter(({ to }) => to[0] === 'manager@demo.tap').length === 1) {
+      return Response.json({ name: 'rate_limit_exceeded' }, { status: 429, headers: { 'Retry-After': '120' } });
+    }
+    return Response.json({ id: 'fixture-email' });
+  });
+
+  const state = await (await request(config, { role: 'manager' })).json();
+  assert.equal(state.emailReady, true);
+  const data = sampleBooking();
+  assert.equal((await request(bookingPath, { method: 'POST', data })).status, 201);
+  assert.equal((await request(bookingPath, { method: 'POST', data })).status, 200);
+  db.prepare("DELETE FROM site_admins WHERE site_id='moka' AND email='removed@example.test'").run();
+  await Promise.all([deliverBookingEmails(env), deliverBookingEmails(env)]);
+  assert.deepEqual(sent.map(({ to }) => to[0]).sort(), ['manager@demo.tap', 'second@example.test']);
+  const pending = db.prepare('SELECT email, due_at FROM booking_email_notifications').get();
+  assert.equal(pending.email, 'manager@demo.tap');
+  assert.ok(pending.due_at >= now() + 118);
+  db.prepare('UPDATE booking_email_notifications SET due_at=0').run();
+  await deliverBookingEmails(env);
+  const attempts = sent.filter(({ to }) => to[0] === 'manager@demo.tap');
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[0], attempts[1]);
+  assert.notEqual(attempts[0].key, sent.find(({ to }) => to[0] === 'second@example.test').key);
+  assert.ok(attempts[0].text.includes(`/admin/bookings?site=moka-coffee&id=${data.id}`));
+  assert.ok(!attempts[0].text.includes(data.guest_name));
+  assert.ok(!attempts[0].text.includes(data.phone));
+  assert.equal((await update(data.id, 'confirmed')).status, 200);
+  await deliverBookingEmails(env);
+  assert.equal(sent.length, 3);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM booking_email_notifications').get().count, 0);
 });

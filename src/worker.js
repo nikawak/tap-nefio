@@ -1,6 +1,7 @@
 import {
   configureTelegramWebhook, deliverTelegramNotifications, telegramNotificationsReady, telegramPairCode, telegramStartLink, telegramWebhookPath,
 } from './telegram-notifications.js';
+import { bookingEmailReady, deliverBookingEmails } from './booking-email.js';
 
 const actionColumns = { maps: 'maps_url', telegram: 'telegram_url', instagram: 'instagram_url', vk: 'vk_url' };
 const contactColumns = Object.values(actionColumns);
@@ -1204,7 +1205,8 @@ async function recordBooking(request, url, env, slug) {
 
 async function notificationState(env, siteId) {
   const row = await q(env.DB, 'SELECT staff_chat_id, guest_enabled FROM site_notifications WHERE site_id=?', siteId).first();
-  return { ready: telegramNotificationsReady(env), staffConnected: !!row?.staff_chat_id, guestEnabled: !!row?.guest_enabled };
+  return { ready: telegramNotificationsReady(env), staffConnected: !!row?.staff_chat_id, guestEnabled: !!row?.guest_enabled,
+    emailReady: bookingEmailReady(env) };
 }
 
 async function ensureTelegramNotifications(env) {
@@ -1263,6 +1265,12 @@ async function telegramNotificationWebhook(request, env) {
       SELECT 1 FROM site_notifications n WHERE n.site_id=site_bookings.site_id AND n.guest_enabled=1
     ) RETURNING id`, String(chatId), hash, now).first();
   return reply(linked ? 'Уведомления по заявке подключены. Чтобы отключить уведомления гостя, отправьте /stop.' : 'Ссылка уже использована или больше не действует.');
+}
+
+async function bookingSummary(db, { filter, args }) {
+  const summary = await q(db, `SELECT COUNT(*) AS pending, MAX(b.created_at || '/' || b.id) AS latest
+    FROM site_bookings b JOIN sites s ON s.id=b.site_id${filter || ' WHERE 1=1'} AND b.status='pending'`, ...args).first();
+  return json(summary);
 }
 
 async function bookingsInbox(db, params, { filter, args }, siteId) {
@@ -1452,6 +1460,7 @@ async function api(request, url, env) {
   }
   if (url.pathname === '/api/overview' && method === 'GET') return json(await overview(db, user, url));
   if (url.pathname === '/api/feedback' && method === 'GET') return feedbackInbox(db, url.searchParams, siteScope(user));
+  if (url.pathname === '/api/bookings/summary' && method === 'GET') return bookingSummary(db, siteScope(user));
   if (url.pathname === '/api/bookings' && method === 'GET') return bookingsInbox(db, url.searchParams, siteScope(user));
   if (url.pathname === '/api/tips' && method === 'GET') return tipsReport(db, env, user, url.searchParams);
   if (url.pathname === '/api/sites' && method === 'GET') return json(await listSites(db, user));
@@ -1464,8 +1473,8 @@ async function api(request, url, env) {
   const [, slug, section, key] = route;
   const site = await allowedSite(db, user, slug);
   if (section === 'notifications' && !key) {
-    if (user.role !== 'owner') fail(403, 'Уведомления настраивает владелец.');
     if (method === 'GET') return json(await notificationState(env, site.id));
+    if (user.role !== 'owner') fail(403, 'Уведомления настраивает владелец.');
     if (['POST', 'PUT', 'DELETE'].includes(method)) return changeNotifications(request, env, site.id);
   }
   if (!section && method === 'GET') {
@@ -1843,6 +1852,7 @@ export function createApp(assets) {
   return {
     scheduled(_event, env, ctx) {
       ctx.waitUntil(deliverTelegramNotifications(env));
+      ctx.waitUntil(deliverBookingEmails(env));
     },
     async fetch(request, env, ctx) {
       try {

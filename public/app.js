@@ -10,8 +10,9 @@ modal.addEventListener('close', () => {
 });
 const state = { data: null, user: null, days: 7, showAccount: false, mobileNav: false,
   details: null, loadError: '', statsFailed: false, passwordAvailable: false, feedbackQuery: { status: '', rating: '', sort: 'recent', page: 1 },
-  bookingsQuery: { status: '', page: 1 } };
+  bookingsQuery: { status: '', page: 1 }, bookingSummary: null };
 let activeLoad;
+let bookingSummaryLoading = false;
 const page = JSON.parse(document.querySelector('#page-data').textContent);
 const svg = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/assets/icons.svg#${name}"/></svg>`;
 const html = (value = '') => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -108,15 +109,46 @@ const navigation = [
   ['analytics', 'Аналитика', 'bars', '/admin/analytics'],
 ];
 
+const bookingCount = (pending) => pending > 99 ? '99+' : nf.format(pending);
+const bookingCountLabel = (pending) => `Новые заявки на бронирование: ${nf.format(pending)}`;
+
+async function refreshBookingSummary() {
+  if (document.hidden || !state.user || bookingSummaryLoading) return;
+  const { role, email } = state.user;
+  bookingSummaryLoading = true;
+  try {
+    const summary = await api('/api/bookings/summary', { signal: AbortSignal.timeout(8000) });
+    if (role !== state.user?.role || email !== state.user?.email) return;
+    const previous = state.bookingSummary;
+    state.bookingSummary = summary;
+    for (const count of app.querySelectorAll('[data-booking-count]')) {
+      count.textContent = bookingCount(summary.pending);
+      count.hidden = !summary.pending;
+    }
+    const indicator = app.querySelector('[data-booking-indicator]');
+    if (indicator) {
+      indicator.hidden = !summary.pending;
+      indicator.setAttribute('aria-label', bookingCountLabel(summary.pending));
+    }
+    if (previous && summary.latest && summary.latest > (previous.latest ?? '')) {
+      toast('Поступила новая заявка на столик', 'calendar');
+    }
+  } catch {
+    // A failed background check should not interrupt the panel.
+  } finally { bookingSummaryLoading = false; }
+}
+
 function structure(current, content) {
   const user = state.user;
+  const pending = state.bookingSummary?.pending ?? 0;
+  const badge = `<span class="booking-count" data-booking-count ${pending ? '' : 'hidden'}>${bookingCount(pending)}</span>`;
   return `<div class="workspace">
     <aside id="panelNavigation" class="sidebar ${state.mobileNav ? 'opened' : ''}" aria-label="Навигация">
       <div class="sidebar-brand">${logo()}</div>
       <nav class="nav-group" aria-label="Разделы панели">
         ${navigation.map(([key, label, icon, href]) => {
           const active = current.name === key || (key === 'sites' && current.name === 'detail');
-          return `<a class="nav-link ${active ? 'active' : ''}" href="${href}" data-nav ${active ? 'aria-current="page"' : ''}>${svg(icon)} <span>${label}</span></a>`;
+          return `<a class="nav-link ${active ? 'active' : ''}" href="${href}" data-nav ${active ? 'aria-current="page"' : ''}>${svg(icon)} <span>${label}</span>${key === 'bookings' ? badge : ''}</a>`;
         }).join('')}
       </nav>
       <div class="sidebar-bottom">
@@ -132,6 +164,7 @@ function structure(current, content) {
           ${current.name === 'detail' ? `<a data-nav href="/admin/sites">Мини-сайты</a><span class="crumb-separator">/</span>` : ''}
           <strong>${html(current.title)}</strong>
         </div>
+        <a class="booking-indicator" href="/admin/bookings" data-nav data-booking-indicator aria-label="${bookingCountLabel(pending)}" ${pending ? '' : 'hidden'}>${svg('calendar')}${badge}</a>
         <div class="account-wrap">
           <button class="account" data-action="account" aria-label="Профиль: ${html(user.name)}" aria-expanded="${state.showAccount}"><span class="avatar" aria-hidden="true">${html(user.name.slice(0, 1).toUpperCase())}</span>
             <span class="account-name"><strong>${html(user.name)}</strong><small>${user.role === 'owner' ? 'Владелец' : 'Администратор'}</small></span>${svg('chevron', 15)}
@@ -540,7 +573,7 @@ function reviewSettings(site) {
     </form></details>`;
 }
 
-function bookingSettings(site) {
+function bookingSettings(site, notifications) {
   return `<details class="panel form-panel feedback-settings"><summary>Настройки бронирования</summary>
     <form id="bookingSettingsForm" class="form-stack">
       <input type="hidden" name="previous_show_booking" value="${Number(!!site.show_booking)}">
@@ -548,7 +581,12 @@ function bookingSettings(site) {
       <p class="muted">На опубликованной странице появится кнопка «Забронировать столик».</p>
       <p class="form-error" role="alert"></p>
       <div class="form-footer"><button type="submit" class="button primary">Сохранить</button></div>
-    </form></details>`;
+    </form>
+    ${notifications ? `<ul class="booking-channels">
+      <li>Панель: новые заявки отмечаются счётчиком.</li>
+      <li>Почта: ${notifications.emailReady ? 'письма отправляются назначенным администраторам.' : 'отправка ещё не настроена на сервере.'}</li>
+      <li>Telegram: ${notifications.ready && notifications.staffConnected ? 'служебный чат подключён.' : 'служебные оповещения ещё не подключены.'}</li>
+    </ul>` : ''}</details>`;
 }
 
 function telegramSettings(settings) {
@@ -568,7 +606,7 @@ function telegramSettings(settings) {
         <a class="text-link" data-telegram-connect-link target="_blank" rel="noopener noreferrer">Открыть Telegram</a></p>
     </div>
     <form id="telegramSettingsForm" class="form-stack">
-      <label class="check-label"><input type="checkbox" name="guest_enabled" ${guestEnabled ? 'checked' : ''} ${ready || guestEnabled ? '' : 'disabled'}>Уведомлять гостей о статусе брони и напоминать о визите</label>
+      <label class="check-label"><input type="checkbox" name="guest_enabled" ${guestEnabled ? 'checked' : ''} ${ready || guestEnabled ? '' : 'disabled'}>Уведомлять гостей о статусе брони</label>
       <p class="muted">Гость сам подключает уведомления после отправки заявки.</p>
       <p class="form-error" role="alert"></p>
       ${ready || guestEnabled ? '<div class="form-footer"><button type="submit" class="button primary">Сохранить</button></div>' : ''}
@@ -808,7 +846,7 @@ function detailContent(current, bundle) {
     ${button('Скопировать', 'copy', 'copy-nfc', 'secondary')}</div>
     <nav class="tabs" aria-label="Редактирование мини-сайта">${tabs.map(([key, label, icon, href]) => `<a data-nav href="${href}" class="${active === key ? 'selected' : ''}" ${active === key ? 'aria-current="page"' : ''}>${svg(icon, 18)}${label}</a>`).join('')}</nav>
     ${Object.hasOwn(catalogEditor, active) ? itemsContent(site, items, catalogEditor[active]) : ''}
-    ${active === 'guest' ? `<div class="guest-settings">${offerSettings(site)}${bookingSettings(site)}${reviewSettings(site)}${owner ? telegramSettings(notifications) : ''}${guestLayoutForm(site)}</div>` : ''}
+    ${active === 'guest' ? `<div class="guest-settings">${offerSettings(site)}${bookingSettings(site, notifications)}${reviewSettings(site)}${owner ? telegramSettings(notifications) : ''}${guestLayoutForm(site)}</div>` : ''}
     ${active === 'settings' ? `<section class="panel form-panel"><h2>Настройки страницы</h2>${siteForm(site)}</section>` : ''}
     ${active === 'theme' ? `<section class="panel form-panel"><h2>Оформление страницы</h2><form id="themeForm" class="form-stack">
       <input type="hidden" name="previous_theme" value="${html(site.theme)}">${themePicker(site.theme)}
@@ -999,7 +1037,7 @@ function bookingDialog({ site, query, bookingTelegramAvailable }) {
     <button class="public-button main-action" type="submit" ${preview ? 'disabled' : ''}>Отправить заявку</button>
   </form><p role="status" data-booking-result tabindex="-1" hidden>Заявка отправлена. Дождитесь подтверждения заведения.</p>
   ${bookingTelegramAvailable ? `<div class="booking-telegram" data-booking-telegram hidden>
-    <a class="public-button" target="_blank" rel="noopener noreferrer"><span>${svg('telegram')}Получать уведомления в Telegram</span></a>
+    <a class="public-button" target="_blank" rel="noopener noreferrer"><span>${svg('telegram')}Получать статус заявки в Telegram</span></a>
     <p>Откройте бота и нажмите «Запустить».</p>
   </div>` : ''}`, 'booking-dialog');
   const form = modal.querySelector('#guestBookingForm');
@@ -1488,7 +1526,7 @@ async function load() {
       const [result, extra, notifications] = await Promise.all([api(path, { signal }), report
         ? api('/api/' + current.name + '?' + new URLSearchParams({ ...report, site: current.site,
           ...(current.record && { id: current.record }) }), { signal }) : null,
-        current.tab === 'guest' && state.user.role === 'owner' ? api(path + '/notifications', { signal }).catch(() => null) : null]);
+        current.tab === 'guest' ? api(path + '/notifications', { signal }).catch(() => null) : null]);
       if (signal.aborted) return;
       state.user = result.user;
       if (current.name === 'detail') state.details = { ...result, notifications };
@@ -1747,6 +1785,7 @@ async function onClick(event) {
     try {
       await api('/api/sites/' + slug + '/bookings/' + id, { method: 'PUT', body: { status } });
       toast('Статус заявки обновлён');
+      refreshBookingSummary();
     } catch (failure) {
       toast(failure.message, 'close');
       if (failure.status !== 409) return;
@@ -1809,6 +1848,8 @@ async function onClick(event) {
       return;
     }
     try { sessionStorage.setItem('tap-demo-role', state.demoRole); } catch { /* storage disabled */ }
+    state.bookingSummary = null;
+    refreshBookingSummary();
     state.feedbackQuery = { status: '', rating: '', sort: 'recent', page: 1 };
     navigate('/admin');
   }
@@ -2050,6 +2091,9 @@ async function start() {
       if (modal.open) modal.close();
       load();
     });
+    document.addEventListener('visibilitychange', refreshBookingSummary);
+    setInterval(refreshBookingSummary, 20000);
+    refreshBookingSummary();
     await load();
   } catch (error) {
     notice('Не удалось открыть панель', error.message);

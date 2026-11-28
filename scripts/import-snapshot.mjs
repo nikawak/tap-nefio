@@ -59,6 +59,8 @@ try {
         .run(...columns.map((name) => row[name]));
     }
   }
+  // Restored bookings are not new requests.
+  db.exec('DELETE FROM booking_email_notifications');
   if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error('Database integrity check failed.');
   db.exec('COMMIT');
 } catch (error) {
