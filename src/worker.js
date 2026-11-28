@@ -1567,6 +1567,16 @@ async function api(request, url, env) {
       await editItem(request, env, site, key, catalog);
       return json({ ok: true });
     }
+    if (section === 'items' && key && method === 'PATCH') {
+      const version = expectedVersion(request);
+      const { available } = await body(request, 1024);
+      if (typeof available !== 'boolean') fail(400, 'Укажите, показывать ли позицию гостям.');
+      const item = await q(db, `UPDATE items SET available=?, edit_version=edit_version+1
+        WHERE site_id=? AND catalog=? AND id=? AND edit_version=? RETURNING available, edit_version`,
+        Number(available), site.id, catalog.kind, key, version).first();
+      if (!item) fail(412, itemChanged);
+      return json({ item });
+    }
     if (key && method === 'DELETE') {
       const version = expectedVersion(request);
       const item = await q(db, 'DELETE FROM items WHERE site_id=? AND catalog=? AND id=? AND edit_version=? RETURNING photo_key',

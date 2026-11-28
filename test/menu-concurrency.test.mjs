@@ -624,6 +624,46 @@ test('menu order version rejects stale moves after another move, an addition or 
   assert.deepEqual(order(await menu('owner')).slice(0, 2), [first, second]);
 });
 
+test('assigned managers can hide and restore a menu item without changing its photo or order', async (t) => {
+  const { menu, request, photos } = fixture(t);
+  const { items: [first] } = await menu();
+  const path = itemsPath + '/' + first.id;
+  assert.equal((await request(path, { method: 'PUT', body: withPhoto(fields(first)), version: first.edit_version })).status, 200);
+  const original = await menu('manager');
+  const version = original.items[0].edit_version;
+  const change = (available, editVersion, target = path) => request(target, {
+    method: 'PATCH', body: { available }, version: editVersion, role: 'manager',
+  });
+  const guest = async () => {
+    const markup = await (await request('/moka-coffee/menu')).text();
+    return JSON.parse(markup.match(/id="page-data">([^<]*)<\/script>/)[1]);
+  };
+  assert.equal((await change(false, version, path.replace('moka-coffee', 'basilico'))).status, 404);
+  assert.equal((await change(false)).status, 428);
+  assert.equal((await change('false', version)).status, 400);
+  assert.equal((await change(false, version)).status, 200);
+  assert.equal((await change(true, version)).status, 412);
+  assert.equal((await request(path, { method: 'PUT', body: fields(original.items[0]), version, role: 'manager' })).status, 412);
+  assert.ok(!(await guest()).items.some(({ id }) => id === first.id));
+  const hidden = await menu('manager');
+  assert.deepEqual(hidden.items[0], { ...original.items[0], available: 0, edit_version: version + 1 });
+  assert.equal(hidden.menuOrderVersion, original.menuOrderVersion);
+  assert.equal(photos.size, 1);
+
+  assert.equal((await change(true, version + 1)).status, 200);
+  const model = await guest();
+  assert.deepEqual(model.items.map(({ id }) => id), original.items.map(({ id }) => id));
+  assert.ok(model.items[0].photo_url);
+  const dialog = { addEventListener() {}, setAttribute() {}, showModal() { this.open = true; } };
+  const { publicCatalog, publicItemDialog } = runInNewContext(
+    read('public/app.js').replace(/\bstart\(\);\s*$/, '') + '\n({publicCatalog, publicItemDialog});',
+    { document: { querySelector: (selector) => selector === '#page-data' ? { textContent: '{}' } : dialog } },
+  );
+  assert.doesNotMatch(publicCatalog(model, '/moka-coffee', ''), /<img/);
+  publicItemDialog(model.items[0], model.site.currency);
+  assert.match(dialog.innerHTML, /<img class="public-item-photo"/);
+});
+
 test('a photo upload that loses an edit race removes only its unused upload', async (t) => {
   const uploaded = Promise.withResolvers();
   const finish = Promise.withResolvers();

@@ -198,6 +198,9 @@ td strong { font-weight: 600; }
 .table-note { display: block; color: var(--muted); margin-top: 4px; }
 .table-item { display: flex; gap: 12px; align-items: center; }
 .table-item img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex: none; background: var(--canvas); }
+.item-visibility { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
+.item-visibility .button { min-height: 32px; padding-inline: 10px; }
+.item-visibility > span { font-size: .8125rem; }
 .catalog-editor, .guest-settings { display: grid; min-width: 0; gap: 16px; }
 .offer-settings-title { display: flex; align-items: center; gap: 8px; }
 .catalog-editor-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; padding: 20px; }
@@ -793,6 +796,7 @@ button.public-button { width: 100%; text-align: left; }
   .page-heading p { margin-top: 4px; font-size: .9375rem; }
   .heading-actions { max-width: 100%; }
   .button, .select-ui, .nav-link { min-height: 44px; }
+  .item-visibility .button { min-height: 44px; }
   .nfc-intro { padding: 12px; }
   .chart-panel, .actions-panel { padding: 16px; }
   .site-section { margin-top: 24px; }

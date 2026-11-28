@@ -628,12 +628,20 @@ function moveGuestBlock(trigger) {
   (trigger.disabled ? row.querySelector('button:not(:disabled)') : trigger).focus();
 }
 
+function itemVisibility(item) {
+  const label = item.available ? 'Скрыть' : 'Показать';
+  return `<button class="button secondary" type="button" data-action="toggle-item-visibility" data-id="${html(item.id)}"
+    aria-label="${item.available ? 'Скрыть от гостей' : 'Показать гостям'} ${html(item.name)}">${label}</button>
+    <span class="muted">${item.available ? 'В меню' : 'Скрыта'}</span>`;
+}
+
 function itemsContent(site, items, catalog) {
   const buttonStatus = !site[catalog.visible] ? 'скрыта с гостевой страницы' : site[catalog.url] ? 'открывает внешнюю ссылку' : 'показывается гостям';
+  const isMenu = catalog.path === 'menu';
   return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.label}</h2><p>Кнопка «${catalog.button}» ${buttonStatus}.</p></div>
     <div class="heading-actions">${button(catalog.settings, 'settings', 'menu-link', 'secondary')}
     ${button('Импорт из файла', '', 'menu-import', 'secondary')}${button('Добавить позицию', 'plus', 'new-item')}</div></div>
-    ${items.length ? `<div class="panel table-wrap"><table id="menuItemList"><thead><tr><th><span class="sr-only">Порядок</span></th><th>Название</th><th>Категория</th><th class="numeric">Цена</th><th>Наличие</th><th><span class="sr-only">Действия</span></th></tr></thead>
+    ${items.length ? `<div class="panel table-wrap"><table id="menuItemList"><thead><tr><th><span class="sr-only">Порядок</span></th><th>Название</th><th>Категория</th><th class="numeric">Цена</th>${isMenu ? '' : '<th>Наличие</th>'}<th><span class="sr-only">Действия</span></th></tr></thead>
       <tbody>${items.map((item, index) => `<tr data-menu-row="${html(item.id)}"><td class="item-order-cell">
       ${items.length > 1 ? `<span class="item-order-handle" data-item-drag title="Перетащить" aria-hidden="true">${svg('grip', 20)}</span>
       <div class="item-order-buttons">
@@ -641,8 +649,9 @@ function itemsContent(site, items, catalog) {
         <button type="button" data-action="move-item" data-id="${html(item.id)}" data-direction="1" aria-label="${html(item.name)}: переместить ниже" ${index === items.length - 1 ? 'disabled' : ''}>Ниже</button>
       </div>` : ''}</td>
       <td><div class="table-item">${item.photo_url ? `<img src="${html(item.photo_url)}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}
-      <div><strong>${html(item.name)}</strong>${item.description ? `<small class="table-note">${html(item.description)}</small>` : ''}</div></div></td>
-      <td>${html(item.category)}</td><td class="numeric">${money(item.price, site.currency)}</td><td>${item.available ? 'Видна' : '<span class="muted">Скрыта</span>'}</td>
+      <div><strong>${html(item.name)}</strong>${item.description ? `<small class="table-note">${html(item.description)}</small>` : ''}
+      ${isMenu ? `<div class="item-visibility">${itemVisibility(item)}</div>` : ''}</div></div></td>
+      <td>${html(item.category)}</td><td class="numeric">${money(item.price, site.currency)}</td>${isMenu ? '' : `<td>${item.available ? 'Видна' : '<span class="muted">Скрыта</span>'}</td>`}
       <td><div class="row-actions"><button class="icon-button" data-action="edit-item" data-id="${html(item.id)}" aria-label="Редактировать ${html(item.name)}">${svg('pencil', 18)}</button>
       <button class="icon-button danger" data-action="delete-item" data-id="${html(item.id)}" aria-label="Удалить ${html(item.name)}">${svg('trash', 18)}</button></div></td></tr>`).join('')}</tbody></table></div>` :
       `<div class="panel empty"><h3>${catalog.empty}</h3><p>Добавьте позицию с названием и ценой.</p></div>`}</section>`;
@@ -923,7 +932,7 @@ function publicCatalog(model, base, query) {
     `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : ''}
   ${categories.length ? categories.map(([category, entries], index) => `<section class="public-category" id="category-${index + 1}">
     <h3>${html(category)}</h3><ul>${entries.map((item) => `<li><button class="public-item" type="button" data-menu-item="${html(item.id)}" aria-haspopup="dialog">
-      ${item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
+      ${services && item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
       <span class="public-item-copy"><strong>${html(item.name)}</strong>${item.description ? `<span class="public-item-summary">${html(item.description)}</span>` : ''}</span>
       <span class="public-item-price">${money(item.price, site.currency)}</span>
     </button></li>`).join('')}</ul>
@@ -1706,6 +1715,40 @@ async function saveMenuOrder(id, target, direction) {
   }
 }
 
+async function toggleMenuItemVisibility(trigger) {
+  const { slug, tab } = route();
+  const { id } = trigger.dataset;
+  const item = state.details?.items.find((entry) => entry.id === id);
+  if (!item || trigger.disabled) return;
+
+  const hadFocus = document.activeElement === trigger;
+  const buttonSelector = `[data-action="toggle-item-visibility"][data-id="${CSS.escape(id)}"]`;
+  const inMenu = () => route().slug === slug && route().tab === tab;
+  trigger.disabled = true;
+  try {
+    const result = await api(`/api/sites/${slug}/items/${encodeURIComponent(id)}`, {
+      method: 'PATCH', version: item.edit_version, body: { available: !item.available },
+    });
+    if (!inMenu()) return;
+    if (!state.details) await load();
+    const current = state.details?.items.find((entry) => entry.id === id);
+    if (!inMenu() || !current || current.edit_version > result.item.edit_version) return;
+    Object.assign(current, result.item);
+    const control = app.querySelector(buttonSelector)?.closest('.item-visibility');
+    if (control) control.innerHTML = itemVisibility(current);
+    toast(current.available ? 'Позиция снова в гостевом меню' : 'Позиция скрыта из гостевого меню');
+  } catch (error) {
+    if (!inMenu()) return;
+    if (error.status === 412) await load();
+    if (inMenu()) toast(error.message, 'close');
+  } finally {
+    trigger.disabled = false;
+    if (hadFocus && inMenu() && (document.activeElement === document.body || document.activeElement === trigger)) {
+      app.querySelector(buttonSelector)?.focus({ preventScroll: true });
+    }
+  }
+}
+
 async function onClick(event) {
   const clearPhoto = event.target.closest('[data-clear-photo]');
   if (clearPhoto) {
@@ -1858,6 +1901,7 @@ async function onClick(event) {
   if (action === 'new-item') itemDialog(undefined, catalog);
   if (action === 'menu-link') menuLinkDialog(state.details.site, catalog);
   if (action === 'menu-import') menuImportDialog(state.details.site, catalog);
+  if (action === 'toggle-item-visibility') return toggleMenuItemVisibility(trigger);
   if (action === 'move-item') {
     const { id, direction } = trigger.dataset;
     const items = state.details.items;
