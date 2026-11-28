@@ -156,21 +156,74 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   .about-steps li:last-child { margin-top: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .about-intro, .about-stage, .about-enter {
-    animation: about-block-in var(--about-enter-duration, 230ms) var(--about-motion-ease) var(--about-enter-delay, 0ms) backwards;
+  .about-header::after { transform-origin: left; animation: about-rule-in 640ms var(--about-motion-ease) backwards; }
+  .about-intro > *, .about-enter {
+    animation: about-block-in var(--about-enter-duration, 500ms) var(--about-motion-ease) var(--about-enter-delay, 0ms) backwards;
   }
-  .about-intro { --about-enter-duration: 250ms; --about-enter-opacity: .82; }
-  .about-stage { --about-enter-duration: 245ms; --about-enter-delay: 35ms; --about-enter-distance: 12px; --about-enter-opacity: .84; }
+  .about-intro h1 { --about-enter-duration: 575ms; --about-enter-y: 36px; --about-enter-opacity: .2; }
+  .about-intro p { --about-enter-delay: 85ms; --about-enter-opacity: .3; }
+  .about-actions { --about-enter-delay: 155ms; --about-enter-opacity: .45; }
+  .about-stage-photo { animation: about-photo-in 660ms var(--about-motion-ease) 30ms backwards; }
+  .about-phone { animation: about-phone-in 550ms var(--about-motion-ease) 135ms backwards; }
+
+  .about-awaiting:not(:focus-within) { opacity: 0; }
+  .about-steps > li { --about-enter-x: -18px; --about-enter-y: 20px; }
+  .about-demo { --about-enter-y: 42px; --about-enter-scale: .955; --about-enter-duration: 560ms; }
+  .about-features > div { --about-enter-y: 32px; --about-enter-scale: .95; }
+  .about-faq > details { --about-enter-x: 18px; --about-enter-y: 12px; --about-enter-duration: 420ms; }
+  .about-cta { --about-enter-y: 38px; --about-enter-scale: .975; --about-enter-duration: 560ms; }
+  .about-footer { --about-enter-y: 14px; --about-enter-duration: 380ms; }
+  .about-faq summary svg { transition: transform 240ms var(--about-motion-ease); }
+  .about-faq summary:focus-visible svg { transition: none; }
+  .about-button { transition: scale 180ms var(--about-motion-ease); }
+  .about-button:active:not(:focus-visible) { scale: .97; transition-duration: 90ms; }
+
+  @supports selector(details::details-content) and (transition-behavior: allow-discrete) {
+    .about-faq details::details-content {
+      opacity: 0; overflow: clip;
+      transition: opacity 210ms var(--about-motion-ease), content-visibility 210ms allow-discrete;
+    }
+    .about-faq details[open]::details-content { opacity: 1; }
+    .about-faq details:has(summary:focus-visible)::details-content { transition: none; }
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) and (transition-behavior: allow-discrete) {
+    .about-faq details { interpolate-size: allow-keywords; }
+    .about-faq details::details-content {
+      block-size: 0;
+      transition: block-size 260ms var(--about-motion-ease), opacity 210ms var(--about-motion-ease), content-visibility 260ms allow-discrete;
+    }
+    .about-faq details[open]::details-content { block-size: auto; }
+  }
 
   @keyframes about-block-in {
-    from { opacity: var(--about-enter-opacity, .72); transform: translateY(var(--about-enter-distance, 8px)); }
+    from {
+      opacity: var(--about-enter-opacity, .08);
+      transform: translate(var(--about-enter-x, 0px), var(--about-enter-y, 28px)) scale(var(--about-enter-scale, 1));
+    }
+  }
+  @keyframes about-rule-in { from { transform: scaleX(.25); opacity: 0; } }
+  @keyframes about-photo-in {
+    from { clip-path: inset(0 100% 0 0); opacity: .35; transform: scale(1.08); }
+    to { clip-path: inset(0); }
+  }
+  @keyframes about-phone-in {
+    from { opacity: 0; transform: translate(25px, 34px) rotate(14deg) scale(.91); }
   }
 }
-@media (min-width: 681px) {
-  .about-steps > :nth-child(2), .about-demo:nth-child(2), .about-features > :nth-child(3n + 2) { --about-enter-delay: 32ms; }
-  .about-steps > :nth-child(3), .about-features > :nth-child(3n) { --about-enter-delay: 55ms; }
+@media (min-width: 681px) and (prefers-reduced-motion: no-preference) {
+  .about-steps > :nth-child(2), .about-demo:nth-child(2), .about-features > :nth-child(3n + 2) { --about-enter-delay: 65ms; }
+  .about-steps > :nth-child(3), .about-features > :nth-child(3n) { --about-enter-delay: 112ms; }
+}
+@media (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+  .about-steps > li, .about-faq > details { --about-enter-x: 0px; --about-enter-y: 22px; }
+  .about-intro h1 { --about-enter-y: 28px; }
+}
+@media (min-width: 391px) and (max-width: 680px) and (prefers-reduced-motion: no-preference) {
+  .about-steps > :nth-child(2), .about-features > :nth-child(even) { --about-enter-delay: 65ms; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .about-phone { transition: transform 220ms var(--about-motion-ease); }
   .about-phone:hover { transform: rotate(2deg) translateY(-2%); }
+  .about-demo > img { transition: transform 450ms var(--about-motion-ease); }
+  .about-demo:hover > img { transform: scale(1.045); }
 }
