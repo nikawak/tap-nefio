@@ -928,12 +928,15 @@ function publicCatalog(model, base, query) {
   }
   const categories = [...groups];
   const other = services ? catalogEditor.menu : catalogEditor.services;
-  return `<header class="public-menu-heading"><a class="public-back" href="${base + query}">${svg('chevron', 16)}На страницу заведения</a>
+  const heading = `<header class="public-menu-heading"><a class="public-back" href="${base + query}">${svg('chevron', 16)}На страницу заведения</a>
     <div><h2>${services ? 'Услуги' : 'Меню'}</h2>${site[other.visible] ? `<a href="${base}/${other.path}${query}" ${site[other.url] ? 'target="_top"' : ''}>${other.button}</a>` : ''}</div>
-  </header>
-  ${services && site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}
-  ${categories.length > 1 ? `<nav class="public-categories" aria-label="Категории">${categories.map(([category], index) =>
-    `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : ''}
+  </header>`;
+  const navigation = categories.length > 1 ? `<nav class="public-categories" aria-label="Категории">${categories.map(([category], index) =>
+    `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : '';
+  const controls = services
+    ? `${heading}${site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}${navigation}`
+    : `<div class="public-menu-bar">${heading}${navigation}</div>`;
+  return `${controls}
   ${categories.length ? categories.map(([category, entries], index) => `<section class="public-category" id="category-${index + 1}">
     <h3>${html(category)}</h3><ul>${entries.map((item) => `<li><button class="public-item" type="button" data-menu-item="${html(item.id)}" aria-haspopup="dialog">
       ${services && item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
@@ -943,7 +946,15 @@ function publicCatalog(model, base, query) {
   </section>`).join('') : `<p class="public-catalog-empty">${services ? 'Услуги' : 'Позиции меню'} появятся здесь позже.</p>`}`;
 }
 
-function trackCatalogCategory() {
+function setupCatalogNavigation() {
+  const menuBar = app.querySelector('.public-menu-bar');
+  if (menuBar) {
+    const updateScrollPadding = () => {
+      document.documentElement.style.setProperty('--public-menu-bar-height', `${menuBar.getBoundingClientRect().height}px`);
+    };
+    updateScrollPadding();
+    new ResizeObserver(updateScrollPadding).observe(menuBar);
+  }
   const nav = app.querySelector('.public-categories');
   if (!nav) return;
   const links = [...nav.querySelectorAll('a')];
@@ -953,7 +964,8 @@ function trackCatalogCategory() {
 
   function update() {
     frame = undefined;
-    const threshold = nav.getBoundingClientRect().bottom + 16;
+    // Allow one pixel for rounding when the browser scrolls to a category link.
+    const threshold = (menuBar || nav).getBoundingClientRect().bottom + 17;
     let first = 0;
     let last = sections.length - 1;
     // Find the last heading that has passed the pinned category bar.
@@ -1020,7 +1032,7 @@ function landing(model) {
     catch (error) { toast(error.message, 'close'); }
   });
   if (isCatalog) {
-    trackCatalogCategory();
+    setupCatalogNavigation();
     app.addEventListener('click', (event) => {
       const button = event.target.closest('[data-menu-item]');
       if (!button) return;
