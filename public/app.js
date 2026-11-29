@@ -1,6 +1,7 @@
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 const photoSelections = new Map();
+const menuDrafts = new Map();
 modal.addEventListener('click', (event) => {
   if (event.target === modal || event.target.closest('[data-action="close-dialog"]')) modal.close();
 });
@@ -29,7 +30,8 @@ const bookingActions = { pending: [['confirmed', 'Подтвердить'], ['de
 const guestBlockLabels = {
   offer: 'Подарок или акция',
   hours: 'Время работы', wifi: 'Гостевой Wi-Fi', menu: 'Меню', services: 'Услуги', booking: 'Забронировать столик', feedback: 'Оценить заведение',
-  contacts: 'Контакты и маршрут', appointment: 'Бронирование', website: 'Официальный сайт', tips: 'Чаевые',
+  address: 'Адрес', phone: 'Позвонить', directions: 'Построить маршрут',
+  appointment: 'Бронирование', website: 'Официальный сайт', tips: 'Чаевые',
   telegram: 'Telegram', instagram: 'Instagram', vk: 'ВКонтакте',
 };
 const catalogEditor = {
@@ -628,7 +630,10 @@ function itemVisibility(item) {
 function itemsContent(site, items, catalog) {
   const buttonStatus = !site[catalog.visible] ? 'скрыта с гостевой страницы' : site[catalog.url] ? 'открывает внешнюю ссылку' : 'показывается гостям';
   const isMenu = catalog.path === 'menu';
-  return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.label}</h2><p>Кнопка «${catalog.button}» ${buttonStatus}.</p>${items.length > 1 ? '<p>Перетаскивайте позиции за ручки, чтобы изменить порядок.</p>' : ''}</div>
+  const draft = isMenu ? menuDrafts.get(site.slug) : null;
+  if (draft) items = draftMenuItems(items, draft);
+  return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.label}</h2><p>Кнопка «${catalog.button}» ${buttonStatus}.</p>${items.length > 1 ? '<p>Перетаскивайте позиции за ручки, чтобы изменить порядок.</p>' : ''}
+      ${isMenu && items.length ? '<p>Правки блюд и их порядок публикуются после сохранения меню.</p>' : ''}</div>
     <div class="heading-actions">${button(catalog.settings, 'settings', 'menu-link', 'secondary')}
     ${button('Импорт из файла', '', 'menu-import', 'secondary')}${button('Добавить позицию', 'plus', 'new-item')}</div></div>
     ${items.length ? `<div class="panel table-wrap"><table id="menuItemList"><thead><tr><th><span class="sr-only">Порядок</span></th><th>Название</th><th>Категория</th><th class="numeric">Цена</th>${isMenu ? '' : '<th>Наличие</th>'}<th><span class="sr-only">Действия</span></th></tr></thead>
@@ -636,11 +641,35 @@ function itemsContent(site, items, catalog) {
       ${items.length > 1 ? sortHandle(item.name) : ''}</td>
       <td><div class="table-item">${item.photo_url ? `<img src="${html(item.photo_url)}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}
       <div><strong>${html(item.name)}</strong>${item.description ? `<small class="table-note">${html(item.description)}</small>` : ''}
+      ${item.draftConflict ? '<small class="table-note menu-edit-conflict">Блюдо изменилось. Откройте правку.</small>' : ''}
       ${isMenu ? `<div class="item-visibility">${itemVisibility(item)}</div>` : ''}</div></div></td>
       <td>${html(item.category)}</td><td class="numeric">${money(item.price, site.currency)}</td>${isMenu ? '' : `<td>${item.available ? 'Видна' : '<span class="muted">Скрыта</span>'}</td>`}
       <td><div class="row-actions"><button class="icon-button" data-action="edit-item" data-id="${html(item.id)}" aria-label="Редактировать ${html(item.name)}">${svg('pencil', 18)}</button>
       <button class="icon-button danger" data-action="delete-item" data-id="${html(item.id)}" aria-label="Удалить ${html(item.name)}">${svg('trash', 18)}</button></div></td></tr>`).join('')}</tbody></table></div>` :
-      `<div class="panel empty"><h3>${catalog.empty}</h3><p>Добавьте позицию с названием и ценой.</p></div>`}</section>`;
+      `<div class="panel empty"><h3>${catalog.empty}</h3><p>Добавьте позицию с названием и ценой.</p></div>`}
+    ${isMenu ? menuDraftControls(draft) : ''}</section>`;
+}
+
+function draftMenuItems(items, draft) {
+  const display = new Map(items.map((item) => {
+    const edit = draft.edits.get(item.id);
+    return [item.id, edit ? { ...item, ...edit.fields, photo_url: edit.photoUrl || (edit.removePhoto ? null : item.photo_url),
+      draftConflict: edit.version !== item.edit_version } : item];
+  }));
+  return [...new Set([...(draft.order ?? []), ...display.keys()])].map((id) => display.get(id)).filter(Boolean);
+}
+
+function menuDraftControls(draft) {
+  const pending = draft?.edits.size || draft?.order || draft?.error;
+  return `<div class="panel menu-draft-bar" ${pending ? '' : 'hidden'}>
+    <div><p role="status">${draft?.saving ? 'Сохраняем меню…' : pending ? 'Черновик меню' : ''}</p>
+      ${draft?.error ? `<p class="form-error" role="alert">${html(draft.error)}</p>` : ''}
+      ${draft?.orderConflict ? '<p class="muted">Порядок изменился на сайте. Проверьте список и подтвердите свой порядок или перетащите блюда снова.</p>' : ''}</div>
+    <div class="heading-actions">
+      ${draft?.orderConflict ? '<button type="button" class="button secondary" data-action="accept-menu-draft-order">Оставить мой порядок</button>' : ''}
+      <button type="button" class="button secondary" data-action="discard-menu-draft" ${draft?.saving ? 'disabled' : ''}>Отменить правки</button>
+      <button type="button" class="button primary" data-action="publish-menu-draft" ${draft?.saving || draft?.orderConflict || !(draft?.edits.size || draft?.order) ? 'disabled' : ''}>Сохранить меню</button>
+    </div></div>`;
 }
 
 function phoneField(number = '', autocomplete = '') {
@@ -879,12 +908,9 @@ function guestActions({ site, tips }, base, query) {
     services: site.show_services && `<a class="public-button public-catalog-link main-action" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span>${svg('chevron')}</a>`,
     appointment: site.appointment_url && appointmentButton(site.appointment_url),
     booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}Забронировать столик</span></button>`,
-    contacts: (site.contact_address || site.contact_phone || site.directions_url) && `<div class="guest-contacts">
-      ${site.contact_address ? `<dl class="guest-info"><dt>${svg('map')} Адрес</dt><dd>${html(site.contact_address)}</dd></dl>` : ''}
-      ${site.contact_phone || site.directions_url ? `<div class="guest-contact-links">
-        ${site.contact_phone ? `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}Позвонить</span></a>` : ''}
-        ${site.directions_url ? `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}Построить маршрут</span></a>` : ''}
-      </div>` : ''}</div>`,
+    address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} Адрес</dt><dd>${html(site.contact_address)}</dd></dl>`,
+    phone: site.contact_phone && `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}Позвонить</span></a>`,
+    directions: site.directions_url && `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}Построить маршрут</span></a>`,
     feedback: site.show_reviews && `<button type="button" class="public-button" data-open-feedback aria-haspopup="dialog"><span>${svg('star')}Оценить заведение</span></button>`,
     website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}Официальный сайт</span></a>`,
     tips: tips?.length && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}Оставить чаевые</span></a>`,
@@ -1348,14 +1374,17 @@ function photoEditor(name, label, uploaded, linkName, link = '') {
 }
 
 function itemDialog(item = {}, catalog) {
+  const deferred = item.id && catalog.path === 'menu';
+  const current = item.draftConflict && state.details.items.find(({ id }) => id === item.id);
   showModal(item.id ? 'Редактировать позицию' : 'Добавить позицию', `<form id="itemForm" class="form-stack" data-id="${html(item.id)}" data-version="${html(item.edit_version)}" data-catalog="${catalog.path}">
+  ${current ? `<p class="menu-edit-conflict">Сохранённая версия: ${html(current.name)} · ${html(current.category)} · ${money(current.price, state.details.site.currency)} · ${current.available ? 'видна гостям' : 'скрыта'}.${current.description ? ` ${html(current.description)}` : ''} Ниже открыта ваша правка.</p>` : ''}
   <label>Название<input name="name" required maxlength="100" value="${html(item.name)}" placeholder="${catalog.nameExample}"></label>
   <div class="form-grid"><label>Категория<input name="category" required maxlength="55" value="${html(item.category)}" placeholder="${catalog.categoryExample}"></label>
   <label>Цена, ${html(state.details.site.currency)}<input name="price" required inputmode="decimal" type="number" min="0" max="999999.99" step="0.01" value="${item.price == null ? '' : item.price / 100}" placeholder="0,00"></label></div>
   <label>Описание<textarea name="description" rows="3" maxlength="300">${html(item.description)}</textarea></label>
   ${photoEditor('photo', item.photo_url ? 'Заменить фото' : 'Фото позиции', item.photo_url)}
   <label class="check-label"><input name="available" type="checkbox" ${item.available !== 0 ? 'checked' : ''}>Показывать гостям</label>
-  <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}<button class="button primary">Сохранить</button></div></form>`);
+  <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}<button class="button primary">${deferred ? 'Готово' : 'Сохранить'}</button></div></form>`);
 }
 
 function menuLinkDialog(site, catalog) {
@@ -1626,11 +1655,11 @@ async function copy(text) {
 
 const sortableRow = '[data-menu-row], [data-guest-block]';
 let sortDrag;
-let menuOrderSaving = false;
+let serviceOrderSaving = false;
 
 function startSortDrag(event) {
   const handle = event.target.closest('[data-sort-handle]');
-  if (!handle || event.button !== 0 || !event.isPrimary || sortDrag || menuOrderSaving) return;
+  if (!handle || event.button !== 0 || !event.isPrimary || sortDrag || sortIsSaving()) return;
   event.preventDefault();
   handle.setPointerCapture(event.pointerId);
   sortDrag = { handle, row: handle.closest(sortableRow), pointerId: event.pointerId, startY: event.clientY, startScroll: window.scrollY };
@@ -1698,7 +1727,7 @@ function sortWithKeyboard(event) {
   if (event.key === 'Escape' && sortDrag) cancelSortDrag();
   if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
   const handle = event.target.closest('[data-sort-handle]');
-  if (!handle || sortDrag || menuOrderSaving) return;
+  if (!handle || sortDrag || sortIsSaving()) return;
   event.preventDefault();
   const row = handle.closest(sortableRow);
   const target = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
@@ -1706,22 +1735,36 @@ function sortWithKeyboard(event) {
 }
 
 function sortRows(row, target, focusedHandle) {
-  if (row.hasAttribute('data-menu-row')) return saveMenuOrder(row.dataset.menuRow, target.dataset.menuRow, !!focusedHandle);
+  const isItem = row.hasAttribute('data-menu-row');
+  if (isItem && route().tab === 'services') return saveServiceOrder(row.dataset.menuRow, target.dataset.menuRow, !!focusedHandle);
   if (sortBefore(row, target)) target.before(row);
   else target.after(row);
+  if (isItem) {
+    const order = Array.from(row.parentElement.children, (item) => item.dataset.menuRow);
+    const draft = ensureMenuDraft(state.details.site.slug);
+    draft.order = order.every((id, index) => id === state.details.items[index]?.id) ? null : order;
+    draft.orderVersion = state.details.menuOrderVersion;
+    draft.orderConflict = false;
+    draft.error = '';
+    refreshMenuDraftBar();
+  }
   focusedHandle?.focus();
 }
 
-async function saveMenuOrder(id, target, keepFocus) {
-  if (menuOrderSaving) return;
+function sortIsSaving() {
+  const { slug, tab } = route();
+  return (tab === 'services' && serviceOrderSaving) || (tab === 'menu' && menuDrafts.get(slug)?.saving);
+}
+
+async function saveServiceOrder(id, target, keepFocus) {
+  if (serviceOrderSaving) return;
   const { site: { slug }, menuOrderVersion } = state.details;
   const tab = route().tab;
-  const catalog = catalogFor(tab);
   const table = document.querySelector('#menuItemList');
-  menuOrderSaving = true;
+  serviceOrderSaving = true;
   table?.setAttribute('aria-busy', 'true');
   try {
-    await api('/api/sites/' + slug + '/' + catalog.endpoint + '/order', { method: 'PUT', version: menuOrderVersion, body: { id, target } });
+    await api('/api/sites/' + slug + '/services/order', { method: 'PUT', version: menuOrderVersion, body: { id, target } });
     if (route().slug !== slug || route().tab !== tab) return;
     await load();
     toast('Порядок позиций сохранён');
@@ -1734,42 +1777,126 @@ async function saveMenuOrder(id, target, keepFocus) {
     if (error.status === 412) await load();
     toast(error.message, 'close');
   } finally {
-    menuOrderSaving = false;
+    serviceOrderSaving = false;
     table?.removeAttribute('aria-busy');
   }
 }
 
-async function toggleMenuItemVisibility(trigger) {
-  const { slug, tab } = route();
-  const { id } = trigger.dataset;
-  const item = state.details?.items.find((entry) => entry.id === id);
-  if (!item || trigger.disabled) return;
+function ensureMenuDraft(slug) {
+  if (!menuDrafts.has(slug)) menuDrafts.set(slug, { edits: new Map(), order: null, error: '' });
+  return menuDrafts.get(slug);
+}
 
-  const hadFocus = document.activeElement === trigger;
-  const buttonSelector = `[data-action="toggle-item-visibility"][data-id="${CSS.escape(id)}"]`;
-  const inMenu = () => route().slug === slug && route().tab === tab;
-  trigger.disabled = true;
+function releaseMenuPhoto(edit) {
+  if (edit?.photoUrl) URL.revokeObjectURL(edit.photoUrl);
+}
+
+function clearMenuDraft(slug) {
+  for (const edit of menuDrafts.get(slug)?.edits.values() ?? []) releaseMenuPhoto(edit);
+  menuDrafts.delete(slug);
+}
+
+function editingMenu(slug) {
+  return route().slug === slug && route().tab === 'menu' && state.details?.site.slug === slug;
+}
+
+function refreshMenuEditor(slug, action, id) {
+  if (!editingMenu(slug)) return;
+  const editor = app.querySelector('.catalog-editor');
+  if (!editor) return;
+  const scroll = editor.querySelector('.table-wrap')?.scrollLeft ?? 0;
+  const top = window.scrollY;
+  const { site, items } = state.details;
+  editor.outerHTML = itemsContent(site, items, catalogEditor.menu);
+  const table = app.querySelector('.catalog-editor .table-wrap');
+  if (table) table.scrollLeft = scroll;
+  if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
+  if (action) app.querySelector(`[data-action="${action}"][data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+}
+
+function refreshMenuDraftBar() {
+  const bar = app.querySelector('.menu-draft-bar');
+  if (bar) bar.outerHTML = menuDraftControls(menuDrafts.get(route().slug));
+}
+
+const menuItemFields = ({ name, category, description, price, available }) => ({ name, category, description, price, available });
+
+function setMenuEdit(slug, item, edit) {
+  const draft = ensureMenuDraft(slug);
+  if (!edit.photo && !edit.removePhoto && Object.keys(edit.fields).every((key) => edit.fields[key] === item[key])) draft.edits.delete(item.id);
+  else draft.edits.set(item.id, edit);
+  draft.error = '';
+}
+
+function toggleMenuItemVisibility(trigger) {
+  const { slug } = route();
+  const { id } = trigger.dataset;
+  const item = state.details.items.find((entry) => entry.id === id);
+  if (!item) return;
+  const edit = menuDrafts.get(slug)?.edits.get(id);
+  const fields = edit?.fields ?? menuItemFields(item);
+  setMenuEdit(slug, item, { version: item.edit_version, ...edit, fields: { ...fields, available: Number(!fields.available) } });
+  refreshMenuEditor(slug, 'toggle-item-visibility', id);
+}
+
+async function stageMenuEdit(form, data, slug, price) {
+  const item = state.details.items.find(({ id }) => id === form.dataset.id);
+  if (!item) throw new Error('Позиция уже удалена.');
+  const previous = menuDrafts.get(slug)?.edits.get(item.id);
+  const input = form.elements.photo;
+  const file = photoSelections.get(input.closest('[data-photo-editor]'))?.file || input.files[0];
+  const remove = !!form.elements.remove_photo?.checked;
+  const photo = file ? await scaledPhoto(file) : remove ? null : previous?.photo;
+  const removePhoto = !photo && (remove || previous?.removePhoto) && !!item.photo_url;
+  const photoUrl = file ? URL.createObjectURL(photo) : remove ? null : previous?.photoUrl;
+  if (previous?.photoUrl !== photoUrl) releaseMenuPhoto(previous);
+  const fields = menuItemFields({ name: data.name.trim(), category: data.category.trim(), description: data.description.trim(),
+    price, available: Number(form.elements.available.checked) });
+  setMenuEdit(slug, item, { version: Number(form.dataset.version), fields, photo, photoUrl, removePhoto });
+  modal.close();
+  refreshMenuEditor(slug, 'edit-item', item.id);
+}
+
+async function publishMenuDraft(slug) {
+  const draft = menuDrafts.get(slug);
+  if (!draft || draft.saving || draft.orderConflict || !(draft.edits.size || draft.order)) return;
+  const form = new FormData();
+  const edits = Array.from(draft.edits, ([id, { version, fields, photo, removePhoto }], index) => {
+    if (photo) form.set('photo-' + index, photo, 'photo');
+    return { id, version, ...fields, available: !!fields.available, ...(removePhoto && { remove_photo: true }) };
+  });
+  const data = { edits, ...(draft.order && { order: draftMenuItems(state.details.items, draft).map(({ id }) => id) }) };
+  const hasPhotos = !form.keys().next().done;
+  if (hasPhotos) form.set('payload', JSON.stringify(data));
+  const path = '/api/sites/' + slug;
+  draft.saving = true;
+  draft.error = '';
+  refreshMenuDraftBar();
   try {
-    const result = await api(`/api/sites/${slug}/items/${encodeURIComponent(id)}`, {
-      method: 'PATCH', version: item.edit_version, body: { available: !item.available },
-    });
-    if (!inMenu()) return;
-    if (!state.details) await load();
-    const current = state.details?.items.find((entry) => entry.id === id);
-    if (!inMenu() || !current || current.edit_version > result.item.edit_version) return;
-    Object.assign(current, result.item);
-    const control = app.querySelector(buttonSelector)?.closest('.item-visibility');
-    if (control) control.innerHTML = itemVisibility(current);
-    toast(current.available ? 'Позиция снова в гостевом меню' : 'Позиция скрыта из гостевого меню');
+    const snapshot = await api(path + '/items/draft', { method: 'PUT', version: draft.orderVersion ?? state.details.menuOrderVersion,
+      body: hasPhotos ? form : data });
+    clearMenuDraft(slug);
+    if (editingMenu(slug)) Object.assign(state.details, snapshot);
+    toast('Меню сохранено');
   } catch (error) {
-    if (!inMenu()) return;
-    if (error.status === 412) await load();
-    if (inMenu()) toast(error.message, 'close');
-  } finally {
-    trigger.disabled = false;
-    if (hadFocus && inMenu() && (document.activeElement === document.body || document.activeElement === trigger)) {
-      app.querySelector(buttonSelector)?.focus({ preventScroll: true });
+    draft.error = error.message;
+    if (error.status === 412) {
+      const snapshot = await api(path).catch(() => null);
+      if (snapshot) {
+        if (editingMenu(slug)) Object.assign(state.details, snapshot);
+        const byId = new Map(snapshot.items.map((item) => [item.id, item]));
+        const removed = [...draft.edits.entries()].filter(([id]) => !byId.has(id));
+        for (const [id, edit] of removed) {
+          releaseMenuPhoto(edit);
+          draft.edits.delete(id);
+        }
+        if (draft.order && draft.orderVersion !== snapshot.menuOrderVersion) draft.orderConflict = true;
+        if (removed.length) draft.error += ' Правки удалённых блюд сняты.';
+      }
     }
+  } finally {
+    draft.saving = false;
+    refreshMenuEditor(slug);
   }
 }
 
@@ -1916,13 +2043,32 @@ async function onClick(event) {
     navigate('/admin');
   }
   const catalog = catalogFor(route().tab);
+  if (catalog.path === 'menu' && menuDrafts.get(route().slug)?.saving &&
+    ['new-item', 'edit-item', 'delete-item', 'toggle-item-visibility', 'menu-link', 'menu-import'].includes(action)) return;
+  if (action === 'publish-menu-draft') return publishMenuDraft(state.details.site.slug);
+  if (action === 'discard-menu-draft') {
+    const slug = state.details.site.slug;
+    clearMenuDraft(slug);
+    refreshMenuEditor(slug);
+    return;
+  }
+  if (action === 'accept-menu-draft-order') {
+    const draft = menuDrafts.get(state.details.site.slug);
+    draft.orderVersion = state.details.menuOrderVersion;
+    draft.orderConflict = false;
+    draft.error = '';
+    refreshMenuDraftBar();
+    return;
+  }
   if (action === 'new-site' && state.user.role === 'owner') showModal('Создать мини-сайт', siteForm());
   if (action === 'new-item') itemDialog(undefined, catalog);
   if (action === 'menu-link') menuLinkDialog(state.details.site, catalog);
   if (action === 'menu-import') menuImportDialog(state.details.site, catalog);
   if (action === 'toggle-item-visibility') return toggleMenuItemVisibility(trigger);
   if (action === 'edit-item') {
-    const item = state.details.items.find((entry) => entry.id === trigger.dataset.id);
+    const { items, site } = state.details;
+    const draft = catalog.path === 'menu' && menuDrafts.get(site.slug);
+    const item = (draft ? draftMenuItems(items, draft) : items).find((entry) => entry.id === trigger.dataset.id);
     if (item) itemDialog(item, catalog);
   }
   if (action === 'delete-item') {
@@ -2037,6 +2183,10 @@ async function onSubmit(event) {
     if (form.id === 'itemForm') {
       const id = form.dataset.id;
       const price = Math.round(Number(data.price) * 100);
+      if (id && form.dataset.catalog === 'menu') {
+        await stageMenuEdit(form, data, slug, price);
+        return;
+      }
       const body = await formWithPhotos(form, { ...data, price, available: form.elements.available.checked });
       await api(catalogPath + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', version: id ? form.dataset.version : undefined, body });
       modal.close();
@@ -2063,6 +2213,11 @@ async function onSubmit(event) {
       const id = form.dataset.item;
       const target = id ? catalogPath + '/' + id : base + '/admins/' + encodeURIComponent(form.dataset.email);
       await api(target, { method: 'DELETE', version: id ? form.dataset.version : undefined });
+      if (id && catalog.path === 'menu') {
+        const draft = menuDrafts.get(slug);
+        releaseMenuPhoto(draft?.edits.get(id));
+        draft?.edits.delete(id);
+      }
       modal.close();
       toast(id ? 'Позиция удалена' : 'Доступ отозван');
     }

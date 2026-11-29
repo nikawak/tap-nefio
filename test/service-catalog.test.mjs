@@ -152,6 +152,15 @@ test('guest contacts and appointment links appear independently and older editor
   assert.match(app.innerHTML, /href="tel:\+375290000001"/);
   assert.match(app.innerHTML, /href="https:\/\/maps\.example\.test\/venue".*Построить маршрут/);
   assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Бронирование/);
+  db.prepare('UPDATE sites SET guest_order=? WHERE slug=?').run('["appointment","contacts","offer"]', 'demo-contacts');
+  const legacy = (await (await request('/api/sites/demo-contacts')).json()).site;
+  assert.deepEqual(legacy.guest_order.slice(0, 5), ['appointment', 'address', 'phone', 'directions', 'offer']);
+  const newOrder = ['directions', 'appointment', ...legacy.guest_order.filter((key) => !['directions', 'appointment', 'phone'].includes(key)), 'phone'];
+  assert.equal((await request('/api/sites/demo-contacts/guest', 'PUT', { guest_order: newOrder }, legacy.guest_version)).status, 200);
+  const rearranged = await model(await request('/demo-contacts'));
+  assert.deepEqual(rearranged.site.guest_order, newOrder);
+  landing(rearranged);
+  assert.match(app.innerHTML, /Построить маршрут[\s\S]*Бронирование[\s\S]*Адрес[\s\S]*Позвонить/);
   landing(services);
   assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Бронирование/);
   const basic = { name: 'Мока', type: 'Кофейня', theme: 'coffee', currency: 'BYN', status: 'live' };

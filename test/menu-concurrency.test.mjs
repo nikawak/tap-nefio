@@ -581,6 +581,60 @@ function withPhoto(data) {
   return form;
 }
 
+test('the menu draft publishes two edited dishes, photos and order in one write', async (t) => {
+  const { menu, photos, request } = fixture(t);
+  const original = await menu('manager');
+  const [first, second, ...rest] = original.items;
+  const order = [second.id, first.id, ...rest.map(({ id }) => id)];
+  const edits = [first, second].map((item, index) => ({ id: item.id, version: item.edit_version,
+    ...fields(item, { name: 'Новое блюдо ' + index, price: 500 + index }) }));
+  const body = withPhoto({ order, edits });
+  const file = body.get('photo');
+  body.delete('photo');
+  body.set('photo-0', file);
+  body.set('photo-1', file);
+  assert.equal((await request('/api/sites/basilico/items/draft', { method: 'PUT', body, version: original.menuOrderVersion, role: 'manager' })).status, 404);
+  assert.equal((await request(itemsPath + '/draft', { method: 'PUT', body: { edits, order: order.slice(1) }, version: original.menuOrderVersion, role: 'manager' })).status, 412);
+  assert.deepEqual((await menu('manager')).items, original.items);
+  const response = await request(itemsPath + '/draft', { method: 'PUT', body, version: original.menuOrderVersion, role: 'manager' });
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.deepEqual(saved.items.map(({ id }) => id), order);
+  assert.deepEqual(saved.items.slice(0, 2).map(({ name, price }) => [name, price]), [['Новое блюдо 1', 501], ['Новое блюдо 0', 500]]);
+  assert.ok(saved.items.slice(0, 2).every(({ photo_url }) => photo_url));
+  assert.equal(photos.size, 2);
+  const guest = await (await request('/moka-coffee/menu')).text();
+  const published = JSON.parse(guest.match(/id="page-data">([^<]*)<\/script>/)[1]);
+  assert.deepEqual(published.items.map(({ id }) => id), order);
+});
+
+test('a concurrent edit rejects the entire menu draft and reclaims its unused photo', async (t) => {
+  const uploaded = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const { menu, photos, request } = fixture(t, async () => { uploaded.resolve(); await release.promise; });
+  const original = await menu('manager');
+  const [first, second] = original.items;
+  const order = original.items.map(({ id }) => id).reverse();
+  const edits = [first, second].map((item) => ({ id: item.id, version: item.edit_version, ...fields(item, { price: 500 }) }));
+  const body = withPhoto({ order, edits });
+  body.set('photo-0', body.get('photo'));
+  body.delete('photo');
+  const pending = request(itemsPath + '/draft', { method: 'PUT', body, version: original.menuOrderVersion, role: 'manager' });
+  try {
+    await Promise.race([uploaded.promise, pending.then(() => assert.fail('Upload did not start'))]);
+    assert.equal((await request(itemsPath + '/' + second.id, { method: 'PUT', version: second.edit_version,
+      body: fields(second, { price: 1200 }) })).status, 200);
+  } finally {
+    release.resolve();
+    await pending;
+  }
+  assert.equal((await pending).status, 412);
+  const now = await menu('manager');
+  assert.equal(now.menuOrderVersion, original.menuOrderVersion);
+  assert.deepEqual(now.items, original.items.map((item) => item.id === second.id ? { ...item, price: 1200, edit_version: second.edit_version + 1 } : item));
+  assert.equal(photos.size, 0);
+});
+
 test('stale edits and deletes cannot overwrite newer changes to the same item', async (t) => {
   const { menu, request } = fixture(t);
   const { items: [first] } = await menu('owner');
@@ -697,11 +751,11 @@ test('a photo upload that loses an edit race removes only its unused upload', as
   assert.deepEqual([...photos.keys()], [existingKey]);
 });
 
-test('the panel sends the version from the open form and refreshes the list without closing the draft', async () => {
+test('the services editor sends the version from the open form and preserves it after a conflict', async () => {
   const code = read('public/app.js').replace(/\bstart\(\);\s*$/, '');
   const formError = { textContent: '' };
   const submit = { disabled: false };
-  const form = { id: 'itemForm', dataset: { id: 'coffee', version: '1' }, elements: { available: { checked: true } },
+  const form = { id: 'itemForm', dataset: { id: 'coffee', version: '1', catalog: 'services' }, elements: { available: { checked: true } },
     querySelector: (selector) => selector === '.form-error' ? formError : submit, querySelectorAll: () => [],
     values: { name: 'Черновик', category: 'Кофе', price: '10' } };
   class BrowserFormData {
@@ -715,7 +769,7 @@ test('the panel sends the version from the open form and refreshes the list with
   const user = { role: 'manager', name: 'Администратор' };
   const site = { slug: 'moka-coffee', currency: 'BYN' };
   const { state, onSubmit } = runInNewContext(code + '\n({state, onSubmit});', {
-    document: { querySelector: (selector) => elements[selector] }, location: { pathname: '/admin/sites/moka-coffee' },
+    document: { querySelector: (selector) => elements[selector] }, location: { pathname: '/admin/sites/moka-coffee/services' },
     URLSearchParams, FormData: BrowserFormData, AbortController,
     fetch: async (path, options) => {
       calls.push([path, options.headers['If-Match']]);
@@ -726,7 +780,7 @@ test('the panel sends the version from the open form and refreshes the list with
   state.user = user;
   state.details = { site, items: [{ id: 'coffee', edit_version: 2 }] };
   await onSubmit({ target: form, preventDefault() {} });
-  assert.deepEqual(calls, [[itemsPath + '/coffee', '"1"'], [sitePath, undefined]]);
+  assert.deepEqual(calls, [[sitePath + '/services/coffee', '"1"'], [sitePath + '?catalog=services', undefined]]);
   assert.match(formError.textContent, /Позицию уже изменили/);
   assert.equal(form.values.name, 'Черновик');
   assert.equal(submit.disabled, false);

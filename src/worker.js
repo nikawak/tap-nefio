@@ -7,7 +7,8 @@ import { bookingsEnabled } from './features.js';
 const actionColumns = { maps: 'maps_url', telegram: 'telegram_url', instagram: 'instagram_url', vk: 'vk_url' };
 const contactColumns = Object.values(actionColumns);
 const reviewColumns = { yandex: 'yandex_review_url', google: 'google_review_url' };
-const guestBlocks = ['offer', 'hours', 'wifi', 'menu', 'services', 'appointment', 'booking', 'contacts', 'feedback', 'website', 'tips', 'telegram', 'instagram', 'vk'];
+const guestContacts = ['address', 'phone', 'directions'];
+const guestBlocks = ['offer', 'hours', 'wifi', 'menu', 'services', 'appointment', 'booking', ...guestContacts, 'feedback', 'website', 'tips', 'telegram', 'instagram', 'vk'];
 const catalogs = {
   menu: { kind: 'menu', url: 'menu_url', visible: 'show_menu', version: 'menu_order_version', linkLabel: 'внешнее меню' },
   services: { kind: 'services', url: 'services_url', visible: 'show_services', version: 'services_order_version', linkLabel: 'внешний список услуг' },
@@ -606,8 +607,9 @@ function photoFormat(bytes) {
 const isPhotoForm = (request) => request.headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data;');
 const photoTooLarge = 'Фото после уменьшения должно быть не больше 6 МБ.';
 
-async function photoForm(request, slots) {
-  const raw = await readBodyBytes(request, photoLimit * slots + 32768, photoTooLarge);
+async function photoForm(request, slots, payloadLimit = 16384) {
+  const raw = await readBodyBytes(request, photoLimit * slots + 2 * payloadLimit,
+    slots > 2 ? 'Общий размер фотографий слишком большой. Сохраните их несколькими группами.' : photoTooLarge);
   let form;
   try {
     form = await new Response(raw, { headers: { 'Content-Type': request.headers.get('content-type') } }).formData();
@@ -615,7 +617,7 @@ async function photoForm(request, slots) {
     fail(400, 'Не удалось прочитать загрузку.');
   }
   const payload = form.get('payload');
-  if (typeof payload !== 'string' || payload.length > 16384) fail(400, 'Проверьте данные формы.');
+  if (typeof payload !== 'string' || payload.length > payloadLimit) fail(400, 'Проверьте данные формы.');
   return { data: parseBody(payload), form };
 }
 
@@ -649,9 +651,13 @@ function itemWithPhoto({ photo_key: key, ...item }, preview = false) {
   return { ...item, photo_url: photoUrl(photoPrefix, key, preview) };
 }
 
+function expandGuestContacts(order) {
+  return order.flatMap((key) => key === 'contacts' ? guestContacts.filter((contact) => !order.includes(contact)) : [key]);
+}
+
 function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_order_version, legacy_services, hidden_links, ...site }, preview = false, includeBookings = true) {
   if (site.guest_order !== undefined) {
-    const order = JSON.parse(site.guest_order).filter((key) => guestBlocks.includes(key));
+    const order = expandGuestContacts(JSON.parse(site.guest_order)).filter((key) => guestBlocks.includes(key));
     if (!order.includes('offer')) order.unshift('offer');
     site.guest_order = [...new Set([...order, ...guestBlocks])];
   }
@@ -872,6 +878,80 @@ async function editItem(request, env, site, id, { kind }) {
     throw error;
   }
   await removePhotoIfUnused(env, current.photo_key);
+}
+
+async function catalogSnapshot(db, siteId, catalog) {
+  const rows = await all(db, `SELECT items.*, sites.${catalog.version} AS menu_order_version FROM sites
+    LEFT JOIN items ON items.site_id=sites.id AND items.catalog=? WHERE sites.id=? ORDER BY ${itemOrder}`, catalog.kind, siteId);
+  if (!rows.length) fail(404, 'Сайт не найден или недоступен.');
+  const items = rows.filter((row) => row.id !== null).map(({ menu_order_version, ...item }) => itemWithPhoto(item, true));
+  return { items, menuOrderVersion: rows[0].menu_order_version };
+}
+
+async function publishMenuDraft(request, env, site) {
+  const version = expectedVersion(request);
+  const payloadLimit = 2 * 1024 * 1024;
+  const { data, form } = isPhotoForm(request) ? await photoForm(request, 5, payloadLimit) : { data: await body(request, payloadLimit) };
+  const { edits, order } = data;
+  if (!Array.isArray(edits) || (!edits.length && !order?.length) || (order !== undefined &&
+    (!Array.isArray(order) || new Set(order).size !== order.length || order.some((id) => typeof id !== 'string' || !id || id.length > 100)))) {
+    fail(400, 'Проверьте список и порядок позиций меню.');
+  }
+  const changes = edits.map((edit) => {
+    if (!edit || typeof edit !== 'object' || !Number.isSafeInteger(edit.version) || edit.version < 1 ||
+      (edit.remove_photo !== undefined && typeof edit.remove_photo !== 'boolean')) fail(400, 'Проверьте данные позиций меню.');
+    const [name, category, description, price, available] = itemFields(edit);
+    return { id: field(edit, 'id', 100, true), version: edit.version, name, category, description, price, available,
+      photoChanged: edit.remove_photo === true, photoKey: null };
+  });
+  if (new Set(changes.map(({ id }) => id)).size !== changes.length) fail(400, 'В списке есть повторяющиеся позиции.');
+
+  const { DB: db } = env;
+  const uploaded = [];
+  let previousPhotos = [];
+  try {
+    for (const [index, change] of changes.entries()) {
+      const file = form?.get('photo-' + index);
+      if (file == null) continue;
+      if (change.photoChanged) fail(400, 'Выберите замену или удаление фотографии.');
+      change.photoKey = await uploadPhoto(env, await readPhoto(file));
+      change.photoChanged = true;
+      uploaded.push(change.photoKey);
+    }
+    const replaced = changes.filter((change) => change.photoChanged).map(({ id }) => id);
+    if (replaced.length) previousPhotos = await all(db, `SELECT photo_key FROM items
+      WHERE site_id=? AND catalog='menu' AND id IN (SELECT value FROM json_each(?))`, site.id, JSON.stringify(replaced));
+
+    // Materialize the write set before row triggers can advance the order version.
+    const result = await q(db, `WITH
+      edits AS MATERIALIZED (SELECT value->>'id' AS id, value FROM json_each(?)),
+      positions AS MATERIALIZED (SELECT value AS id, key+1 AS position FROM json_each(?)),
+      writable AS MATERIALIZED (
+        SELECT 1 WHERE (?=0 OR (
+          (SELECT menu_order_version FROM sites WHERE id=?)=? AND
+          (SELECT COUNT(*) FROM items WHERE site_id=? AND catalog='menu')=(SELECT COUNT(*) FROM positions) AND
+          NOT EXISTS (SELECT 1 FROM positions p LEFT JOIN items i ON i.id=p.id AND i.site_id=? AND i.catalog='menu' WHERE i.id IS NULL)
+        )) AND NOT EXISTS (SELECT 1 FROM edits e LEFT JOIN items i
+          ON i.id=e.id AND i.site_id=? AND i.catalog='menu' AND i.edit_version=e.value->>'version' WHERE i.id IS NULL)
+      ), updates AS MATERIALIZED (
+        SELECT i.id, COALESCE(e.value->>'name', i.name) AS name, COALESCE(e.value->>'category', i.category) AS category,
+          COALESCE(e.value->>'description', i.description) AS description, COALESCE(e.value->>'price', i.price) AS price,
+          COALESCE(e.value->>'available', i.available) AS available, COALESCE(p.position, i.sort_order) AS sort_order,
+          i.edit_version+(e.id IS NOT NULL) AS edit_version,
+          CASE WHEN e.value->>'photoChanged' THEN e.value->>'photoKey' ELSE i.photo_key END AS photo_key
+        FROM items i LEFT JOIN edits e ON e.id=i.id LEFT JOIN positions p ON p.id=i.id
+        WHERE i.site_id=? AND i.catalog='menu' AND (e.id IS NOT NULL OR p.id IS NOT NULL) AND EXISTS (SELECT 1 FROM writable)
+      ) UPDATE items SET name=u.name, category=u.category, description=u.description, price=u.price,
+        available=u.available, sort_order=u.sort_order, edit_version=u.edit_version, photo_key=u.photo_key
+      FROM updates u WHERE items.id=u.id`, JSON.stringify(changes), JSON.stringify(order ?? []), Number(order !== undefined),
+      site.id, version, site.id, site.id, site.id, site.id).run();
+    if (!result.meta.changes) fail(412, 'Меню изменилось у другого администратора. Проверьте свежие данные и сохраните черновик снова.');
+  } catch (error) {
+    await Promise.all(uploaded.map((key) => removePhotoIfUnused(env, key)));
+    throw error;
+  }
+  await Promise.all(previousPhotos.map(({ photo_key }) => removePhotoIfUnused(env, photo_key)));
+  return catalogSnapshot(db, site.id, catalogs.menu);
 }
 
 async function tipCryptography(env) {
@@ -1107,12 +1187,12 @@ async function saveGuestLayout(request, db, site, includeBookings) {
   if (socialStyle !== undefined && socialStyle !== 'icons' && socialStyle !== 'buttons') {
     fail(400, 'Выберите, как показывать соцсети.');
   }
-  let order = Array.isArray(data.guest_order)
-    ? data.guest_order.filter((key) => key !== 'maps' && (includeBookings || key !== 'booking'))
+  const order = Array.isArray(data.guest_order)
+    ? expandGuestContacts(data.guest_order).filter((key) => key !== 'maps' && (includeBookings || key !== 'booking'))
     : data.guest_order;
   if (Array.isArray(order) && order.length < guestBlocks.length) {
     const missing = guestBlocks.filter((key) => !order.includes(key));
-    if (missing.every((key) => ['offer', 'booking', 'services', 'contacts', 'appointment'].includes(key))) {
+    if (missing.every((key) => ['offer', 'booking', 'services', 'appointment', ...guestContacts].includes(key))) {
       // Merge newer buttons into the order sent by older clients.
       siteWithPhotos(site).guest_order.forEach((key, index) => {
         if (missing.includes(key)) order.splice(index, 0, key);
@@ -1493,15 +1573,12 @@ async function api(request, url, env) {
   if (!section && method === 'GET') {
     // Read the position list and its order version from the same snapshot.
     const catalog = url.searchParams.get('catalog') === 'services' ? catalogs.services : catalogs.menu;
-    const rows = await all(db, `SELECT items.*, sites.${catalog.version} AS menu_order_version FROM sites
-      LEFT JOIN items ON items.site_id=sites.id AND items.catalog=? WHERE sites.id=? ORDER BY ${itemOrder}`, catalog.kind, site.id);
-    if (!rows.length) fail(404, 'Сайт не найден или недоступен.');
-    const items = rows.filter((row) => row.id !== null).map(({ menu_order_version, ...item }) => itemWithPhoto(item, true));
+    const snapshot = await catalogSnapshot(db, site.id, catalog);
     const admins = user.role === 'owner' ? await all(db, 'SELECT a.email, p.first_name, p.last_name, p.phone, p.telegram_username ' +
       'FROM site_admins a LEFT JOIN admin_profiles p ON p.email=a.email WHERE a.site_id=? ORDER BY p.first_name, p.last_name, a.email', site.id) : [];
     const tips = user.role === 'owner' ? getTipForm(await tipSettings(db, site.id), env) : null;
     const unreadFeedback = (await q(db, 'SELECT COUNT(*) AS count FROM site_feedback WHERE site_id=? AND read_at IS NULL', site.id).first()).count;
-    return json({ user, site: siteWithPhotos(site, true, includeBookings), items, menuOrderVersion: rows[0].menu_order_version, admins, tips, unreadFeedback });
+    return json({ user, site: siteWithPhotos(site, true, includeBookings), ...snapshot, admins, tips, unreadFeedback });
   }
   if (section === 'feedback' && !key && method === 'GET') return feedbackInbox(db, url.searchParams, { filter: '', args: [] }, site.id);
   if (section === 'feedback' && key && method === 'PUT') {
@@ -1555,6 +1632,7 @@ async function api(request, url, env) {
   }
   if (section === 'items' || section === 'services') {
     const catalog = section === 'items' ? catalogs.menu : catalogs.services;
+    if (section === 'items' && key === 'draft' && method === 'PUT') return json(await publishMenuDraft(request, env, site));
     if (key === 'link' && method === 'PUT') {
       await saveCatalogLink(request, url, db, site, catalog);
       return json({ ok: true });
