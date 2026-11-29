@@ -48,6 +48,10 @@ const sessionAge = 8 * 3600;
 const codeAge = 300;
 const codeRetry = 60;
 const codeAttemptLimit = 5;
+const phoneHourlyBudget = 30;
+const guestWriteWindow = 600;
+const guestWriteBudget = 20;
+const guestWriteTables = { feedback: 'site_feedback', booking: 'site_bookings', checkout: 'tip_payments' };
 const passwordLoginPattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
 const passwordIterations = 600000;
 const passwordAttemptWindow = 300;
@@ -81,7 +85,9 @@ const newId = () => crypto.randomUUID();
 const q = (db, sql, ...values) => values.length ? db.prepare(sql).bind(...values) : db.prepare(sql);
 const all = async (db, sql, ...values) => (await q(db, sql, ...values).all()).results;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
-const json = (value, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+const json = (value, status = 200) => Response.json(value, { status, headers: {
+  'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'same-origin',
+} });
 function redirect(url, cookies = []) {
   const headers = new Headers({ Location: url, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   for (const cookie of cookies) headers.append('Set-Cookie', cookie);
@@ -176,6 +182,32 @@ function sameOrigin(request, url) {
   fail(403, 'Откройте панель и повторите действие.');
 }
 
+function mediaType(request) {
+  return request.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+}
+
+async function admitGuestWrite(db, kind, siteId, id) {
+  const now = nowSeconds();
+  const windowStart = Math.floor(now / guestWriteWindow) * guestWriteWindow;
+  const table = guestWriteTables[kind];
+  const alreadySaved = `SELECT 1 FROM ${table} WHERE site_id=? AND id=?`;
+  const admitted = await q(db, `INSERT INTO request_budgets (kind, scope, window_start, used)
+    SELECT ?, ?, ?, 1 WHERE NOT EXISTS (${alreadySaved})
+    ON CONFLICT (kind, scope) DO UPDATE SET
+      used = CASE WHEN window_start = excluded.window_start THEN used + 1 ELSE 1 END,
+      window_start = excluded.window_start
+    WHERE window_start < excluded.window_start OR (window_start = excluded.window_start AND used < ?) RETURNING used`,
+    kind, siteId, windowStart, siteId, id, guestWriteBudget).first();
+  if (admitted || await q(db, alreadySaved, siteId, id).first()) return;
+  throw Object.assign(new Error('Слишком много запросов. Повторите через несколько минут.'),
+    { status: 429, retryAfter: windowStart + guestWriteWindow - now });
+}
+
+function withRetryAfter(response, error) {
+  if (error.retryAfter) response.headers.set('Retry-After', String(error.retryAfter));
+  return response;
+}
+
 async function revokeSession(request, db) {
   const token = readCookie(request, sessionCookie);
   if (validToken(token)) await q(db, 'DELETE FROM google_sessions WHERE token_hash=?', await digest(token)).run();
@@ -198,7 +230,7 @@ async function signOut(request, url, env) {
   sameOrigin(request, url);
   await revokeSession(request, env.DB);
   const cookies = [sessionCookie, ...Object.keys(oidcProviders).map(flowCookieName)].map((name) => authCookie(name, '', 0));
-  if (!request.headers.get('content-type')?.startsWith('application/json')) return redirect('/admin', cookies);
+  if (mediaType(request) !== 'application/json') return redirect('/admin', cookies);
   const response = json({ ok: true });
   for (const cookie of cookies) response.headers.append('Set-Cookie', cookie);
   return response;
@@ -355,14 +387,18 @@ async function startPhoneLogin(props, url, env, ctx) {
   const profile = await accountForPhone(env, phone);
   if (profile) {
     const now = nowSeconds();
+    const windowStart = Math.floor(now / 3600) * 3600;
     const db = env.DB;
     const code = randomCode();
     const hash = base64url(new Uint8Array(await crypto.subtle.sign('HMAC', await codeKey(env), encoder.encode(id + ':' + code))));
     await q(db, 'DELETE FROM phone_login_codes WHERE created_at<=?', now - 86400).run();
     const created = await q(db, 'INSERT INTO phone_login_codes (id, email, phone, channel, code_hash, created_at, expires_at) ' +
       'SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM phone_login_codes WHERE phone=? AND created_at>?) ' +
-      'AND (SELECT COUNT(*) FROM phone_login_codes WHERE phone=? AND created_at>?) < 8 RETURNING id',
-    id, profile.email, phone, channel, hash, now, now + codeAge, phone, now - codeRetry, phone, now - 3600).first();
+      'AND (SELECT COUNT(*) FROM phone_login_codes WHERE phone=? AND created_at>?) < 8 ' +
+      "AND NOT EXISTS (SELECT 1 FROM request_budgets WHERE kind='phone' AND scope='' " +
+      'AND (window_start>? OR (window_start=? AND used>=?))) RETURNING id',
+    id, profile.email, phone, channel, hash, now, now + codeAge, phone, now - codeRetry, phone, now - 3600,
+    windowStart, windowStart, phoneHourlyBudget).first();
     if (created) {
       const pending = sendPhoneCode(env, channel, phone, code, id).catch(() => console.warn('Could not send a login code via ' + channel));
       ctx?.waitUntil?.(pending);
@@ -492,7 +528,7 @@ function parseBody(raw) {
 }
 
 async function body(request, limit = 16384) {
-  if (!request.headers.get('content-type')?.startsWith('application/json')) fail(415, 'Ожидался формат JSON.');
+  if (mediaType(request) !== 'application/json') fail(415, 'Ожидался формат JSON.');
   const bytes = await readBodyBytes(request, limit, 'Слишком большой запрос.');
   return parseBody(decoder.decode(bytes));
 }
@@ -512,11 +548,18 @@ function address(data, key, image = false) {
     telegram_url: 'Telegram', instagram_url: 'Instagram', vk_url: 'ВКонтакте' };
   try {
     const hasProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
-    const url = new URL(hasProtocol ? value : 'https://' + value);
-    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password &&
-        (hasProtocol || /^[^/\s]+\.[^/\s]+/.test(value))) return url.href;
+    const url = webLink(hasProtocol ? value : 'https://' + value);
+    if (url && (hasProtocol || /^[^/\s]+\.[^/\s]+/.test(value))) return url.href;
   } catch { /* invalid URL */ }
   fail(400, 'Проверьте ссылку в поле «' + labels[key] + '».');
+}
+
+function webLink(value) {
+  try {
+    const url = new URL(value);
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url;
+  } catch { /* invalid destination */ }
+  return null;
 }
 
 function siteLinks(data, site) {
@@ -602,7 +645,7 @@ function photoFormat(bytes) {
   return null;
 }
 
-const isPhotoForm = (request) => request.headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data;');
+const isPhotoForm = (request) => mediaType(request) === 'multipart/form-data';
 const photoTooLarge = 'Фото после уменьшения должно быть не больше 6 МБ.';
 
 async function photoForm(request, slots, payloadLimit = 16384) {
@@ -673,6 +716,28 @@ function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_orde
     cover_photo_url: photoUrl(sitePhotoPrefix, cover_key, preview) };
 }
 
+function publicSiteFields(site, preview, includeBookings, catalog) {
+  const { slug, name, type, theme, logo_url, cover_url, currency, catalog_label, logo_photo_url, cover_photo_url,
+    guest_order, guest_block_styles, hidden_links } = siteWithPhotos(site, preview, includeBookings);
+  const image = (value) => (value.startsWith('/assets/') && !value.includes('\\') ? value : webLink(value)?.href) || '';
+  const publicSite = { slug, name, type, theme, currency, catalog_label, logo_photo_url, cover_photo_url,
+    logo_url: image(logo_url), cover_url: image(cover_url), appointment_url: httpsLink(site.appointment_url)?.href || '' };
+  if (catalog) return publicSite;
+
+  const { description, guest_social_style, show_menu, show_reviews, show_hours, show_wifi, show_website,
+    contact_address, contact_phone } = site;
+  return { ...publicSite, description, guest_order, guest_block_styles, guest_social_style, show_menu, show_reviews,
+    show_hours, show_wifi, show_website, contact_address, contact_phone, directions_url: httpsLink(site.directions_url)?.href || '',
+    ...(includeBookings && { show_booking: site.show_booking }),
+    ...(show_hours !== 0 && { opening_hours: site.opening_hours }),
+    ...(show_wifi !== 0 && { wifi_name: site.wifi_name, wifi_password: site.wifi_password }),
+    ...(show_website && { website_url: httpsLink(site.website_url)?.href || '' }),
+    ...(site.show_offer && site.offer_title && { offer_title: site.offer_title, offer_description: site.offer_description }),
+    ...Object.fromEntries(contactColumns.filter((key) => key !== 'maps_url' && !hidden_links.includes(key))
+      .map((key) => [key, webLink(site[key])?.href || ''])),
+  };
+}
+
 async function uploadPhoto(env, photo) {
   if (!photo) return null;
   if (!env.BUCKET) fail(503, 'Хранилище фотографий временно недоступно.');
@@ -687,8 +752,8 @@ async function removePhotoIfUnused(env, key, sitePhoto = false) {
     const statement = sitePhoto ? q(env.DB, 'SELECT 1 FROM sites WHERE logo_key=? OR cover_key=?', key, key) :
       q(env.DB, 'SELECT 1 FROM items WHERE photo_key=?', key);
     if (!await statement.first()) await env.BUCKET.delete(key);
-  } catch (error) {
-    console.error('Failed to remove unused photo', error);
+  } catch {
+    console.error('Failed to remove unused photo');
   }
 }
 
@@ -1121,6 +1186,10 @@ async function servePhoto(request, url, env, prefix) {
   const etag = '"' + key + '"';
   const headers = { 'Content-Type': photoTypes[format], 'Content-Length': String(object.size),
     'Cache-Control': preview ? 'no-store' : 'no-cache', 'X-Content-Type-Options': 'nosniff', ETag: etag };
+  if (preview) {
+    headers['Cross-Origin-Resource-Policy'] = 'same-origin';
+    headers['X-Robots-Tag'] = 'noindex';
+  }
   if (!preview && request.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
   return new Response(head ? null : object.body, { headers });
 }
@@ -1194,7 +1263,7 @@ async function overview(db, user, url, includeBookings) {
 }
 
 function reviewProviders(site) {
-  return site.show_reviews ? Object.keys(reviewColumns).filter((key) => site[reviewColumns[key]]) : [];
+  return site.show_reviews ? Object.keys(reviewColumns).filter((key) => httpsLink(site[reviewColumns[key]])) : [];
 }
 
 async function saveGuestLayout(request, db, site, includeBookings) {
@@ -1281,6 +1350,7 @@ async function recordBooking(request, url, env, slug) {
   const time = field(data, 'visit_time', 5, true);
   const day = new Date(date + 'T00:00:00Z');
   const now = new Date();
+  const nowUnix = Math.floor(now.getTime() / 1000);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date ||
       !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) fail(400, 'Укажите корректную дату и время визита.');
   const phone = field(data, 'phone', 32, true).replace(/[ ()-]/g, '');
@@ -1297,20 +1367,22 @@ async function recordBooking(request, url, env, slug) {
   const result = (row, status) => json({ ok: true,
     ...(codeHash && row.telegram_code_hash === codeHash ? { telegram: telegramStartLink(env, 'guest', code) } : {}),
   }, status);
+  const site = await findSite(db, slug);
+  if (site?.status !== 'live' || !site.show_booking) fail(404, 'Бронирование для этого заведения недоступно.');
+  if (visitAt > nowUnix) await admitGuestWrite(db, 'booking', site.id, data.id);
   const saved = await q(db, `INSERT INTO site_bookings
     (site_id, id, visit_date, visit_time, party_size, guest_name, phone, comment, created_at, visit_at, telegram_code_hash)
     SELECT s.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN n.guest_enabled=1 AND NOT EXISTS (
       SELECT 1 FROM site_bookings WHERE telegram_code_hash=?
     ) THEN ? END FROM sites s LEFT JOIN site_notifications n ON n.site_id=s.id
-    WHERE s.slug=? AND s.status='live' AND s.show_booking=1 AND ?>?
+    WHERE s.id=? AND s.status='live' AND s.show_booking=1 AND ?>?
     ON CONFLICT(site_id, id) DO NOTHING RETURNING telegram_code_hash`,
     data.id, date, time, data.party_size, name, phone, comment, now.toISOString(), visitAt, codeHash, codeHash,
-    slug, visitAt, Math.floor(now.getTime() / 1000)).first();
+    site.id, visitAt, nowUnix).first();
   if (saved) return result(saved, 201);
-  const site = await findSite(db, slug);
-  const existing = site && await q(db, 'SELECT telegram_code_hash FROM site_bookings WHERE site_id=? AND id=?', site.id, data.id).first();
+  const existing = await q(db, 'SELECT telegram_code_hash FROM site_bookings WHERE site_id=? AND id=?', site.id, data.id).first();
   if (existing) return result(existing, 200);
-  if (site?.status !== 'live' || !site.show_booking) fail(404, 'Бронирование для этого заведения недоступно.');
+  if (visitAt > nowUnix) fail(404, 'Бронирование для этого заведения недоступно.');
   fail(400, 'Выберите дату и время в будущем по Минску.');
 }
 
@@ -1418,7 +1490,7 @@ async function updateBooking(request, db, siteId, id) {
 }
 
 async function recordFeedback(request, url, db, slug) {
-  if (request.headers.get('origin') !== url.origin) fail(403, 'Откройте форму на странице заведения.');
+  if (request.headers.get('origin') !== url.origin || url.searchParams.has('preview')) fail(403, 'Откройте форму на странице заведения.');
   const site = await findSite(db, slug);
   if (site?.status !== 'live' || !site.show_reviews) fail(404, 'Отзывы для этого заведения недоступны.');
   const data = await body(request, 8192);
@@ -1429,6 +1501,7 @@ async function recordFeedback(request, url, db, slug) {
   const name = field(data, 'guest_name', 80);
   const place = field(data, 'guest_place', 100);
   const source = url.searchParams.get('nfc') === site.nfc_key ? 'nfc' : 'direct';
+  await admitGuestWrite(db, 'feedback', site.id, data.id);
   await q(db, `INSERT INTO site_feedback (site_id, id, rating, comment, guest_name, guest_place, source, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(site_id, id) DO NOTHING`,
     site.id, data.id, data.rating, comment, name, place, source, new Date().toISOString()).run();
@@ -1723,29 +1796,31 @@ async function count(db, site, kind, source) {
 }
 
 function trackAnalytics(ctx, write) {
-  const pending = write.catch((error) => console.error('Could not record analytics', error));
+  const pending = write.catch(() => console.error('Could not record analytics'));
   // Wait for the guarded write in local handlers that have no Worker execution context.
   if (!ctx?.waitUntil) return pending;
   try {
     ctx.waitUntil(pending);
-  } catch (error) {
-    console.error('Could not schedule analytics', error);
+  } catch {
+    console.error('Could not schedule analytics');
   }
 }
 
-function shell(assets, data = null, status = 200, state = {}) {
+function shell(assets, data = null, status = 200, state = {}, noIndex = false) {
   const title = data?.site?.name || (status === 404 ? 'Страница не найдена' : 'Тап. — NFC-страницы');
   const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const safeTitle = title.replace(/[&<>"']/g, (character) => escapes[character]);
   const payload = JSON.stringify(data || state).replace(/</g, '\\u003c');
   const html = assets['index.html'].text.replace('<!--app-data-->', () => payload).replace('<!--page-title-->', () => safeTitle);
-  return htmlResponse(html, status);
+  return htmlResponse(html, status, noIndex || data?.draftPreview);
 }
 
-function htmlResponse(html, status = 200) {
+function htmlResponse(html, status = 200, noIndex = false) {
   return new Response(html, { status, headers: {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+    ...(noIndex && { 'X-Robots-Tag': 'noindex' }),
     'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self' https://checkout.bepaid.by; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com",
   } });
 }
@@ -1764,7 +1839,7 @@ async function startCheckout(request, url, env, site, settings, source, ctx) {
   const origin = request.headers.get('origin');
   const samePage = origin === 'null' && request.headers.get('sec-fetch-site') === 'same-origin';
   if (origin !== url.origin && !samePage) fail(403, 'Откройте форму на странице заведения.');
-  if (!request.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded')) fail(415, 'Откройте форму оплаты заново.');
+  if (mediaType(request) !== 'application/x-www-form-urlencoded') fail(415, 'Откройте форму оплаты заново.');
   const form = new URLSearchParams(decoder.decode(await readBodyBytes(request, 4096, 'Слишком большой запрос.')));
   const amount = parseTipAmount(form.get('amount'));
   let intent;
@@ -1778,6 +1853,7 @@ async function startCheckout(request, url, env, site, settings, source, ctx) {
 
   const db = env.DB;
   const id = intent.id;
+  await admitGuestWrite(db, 'checkout', site.id, id);
   const test = !!settings.checkout_test || !!env.DEMO_MODE;
   const privateKey = await readTipValue(env, site.id + ':shop:' + settings.shop_id, settings.shop_key);
   const result = await q(db, `INSERT INTO tip_payments
@@ -1869,7 +1945,7 @@ async function tipsPage(request, url, env, assets, site, parts, preview, source,
     return shell(assets, { ...data, view: 'tip-result', receipt: {
       amount: payment.amount, recipient: payment.recipient, test: !!payment.test, paid: !!payment.paid_day,
       cancelled: url.searchParams.get('cancelled') === '1',
-    } });
+    } }, 200, {}, true);
   }
   const settings = await tipSettings(env.DB, site.id);
   const methods = activeTips(settings, env);
@@ -1889,7 +1965,8 @@ async function tipsPage(request, url, env, assets, site, parts, preview, source,
     try { return await startCheckout(request, url, env, site, settings, source, ctx); }
     catch (error) {
       if (!error.status) console.error('Could not initialize bePaid checkout');
-      return shell(assets, { ...data, view: 'tip-error', error: error.status ? error.message : 'Не удалось открыть оплату.' }, error.status || 502);
+      return withRetryAfter(shell(assets, { ...data, view: 'tip-error',
+        error: error.status ? error.message : 'Не удалось открыть оплату.' }, error.status || 502), error);
     }
   }
   const intent = preview ? '' : await protectTipValue(env, site.id + ':intent:' + url.origin,
@@ -1931,43 +2008,35 @@ async function publicPage(request, url, env, assets, ctx) {
     const review = reviewProviders(site).includes(action);
     const destination = review ? site[reviewColumns[action]] :
       enabled && (action === 'maps' || !JSON.parse(site.hidden_links ?? '[]').includes(column)) ? site[column] : '';
-    if (!destination) return shell(assets, null, 404, { view: 'missing' });
+    const target = review ? httpsLink(destination) : webLink(destination);
+    if (!target) return missing();
     if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, review ? 'maps' : action, source));
-    return redirect(destination);
+    return redirect(target.href);
   }
   const catalog = ['catalog', 'menu', 'services'].includes(section);
-  const primary = catalog && httpsLink(site.menu_url);
-  const extra = catalog && httpsLink(site.catalog_extra_url);
-  const catalogLinks = catalog ? [...new Set([primary, extra].filter((link) => link && link.origin !== url.origin).map((link) => link.href))] : [];
-  if (primary && catalogLinks.length === 1 && primary.href === catalogLinks[0]) {
+  const primary = httpsLink(site.menu_url);
+  const extra = httpsLink(site.catalog_extra_url);
+  const catalogLinks = [...new Set([primary, extra].filter((link) => link && link.origin !== url.origin).map((link) => link.href))];
+  const externalCatalogRedirect = !!primary && catalogLinks.length === 1 && primary.href === catalogLinks[0];
+  if (catalog && externalCatalogRedirect) {
     if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, 'menu', source));
     return redirect(primary.href);
   }
   if (catalog && section !== 'catalog') return redirect('/' + site.slug + '/catalog' + query);
   const includeBookings = bookingsEnabled(env);
-  const { nfc_key, website_url, hidden_links, guest_version, maps_url, show_maps, yandex_review_url, google_review_url,
-    show_offer, offer_title, offer_description, ...publicSite } = siteWithPhotos(site, !!previewAllowed, includeBookings);
-  for (const key of hidden_links) delete publicSite[key];
-  if (site.show_hours === 0) delete publicSite.opening_hours;
-  if (site.show_wifi === 0) {
-    delete publicSite.wifi_name;
-    delete publicSite.wifi_password;
-  }
-  if (site.show_website) publicSite.website_url = website_url;
-  if (!catalog && show_offer && offer_title) {
-    publicSite.offer_title = offer_title;
-    publicSite.offer_description = offer_description;
-  }
+  const publicSite = publicSiteFields(site, !!previewAllowed, includeBookings, catalog);
   const items = catalog
     ? await all(db, "SELECT id, name, category, description, price, photo_key FROM items WHERE site_id=? AND catalog='menu' AND available=1 ORDER BY " + itemOrder,
       site.id)
     : [];
   const tips = catalog ? [] : activeTips(await tipSettings(db, site.id), env);
   const response = shell(assets, { view: catalog ? 'catalog' : 'public', site: publicSite,
-    items: items.map((item) => itemWithPhoto(item, !!previewAllowed)), tips, ...(catalogLinks.length && { catalogLinks }),
+    items: items.map((item) => itemWithPhoto(item, !!previewAllowed)), tips,
+    ...(catalog && catalogLinks.length > 0 && { catalogLinks }),
+    ...(!catalog && site.show_menu && externalCatalogRedirect && { externalCatalogRedirect }),
     reviewProviders: catalog ? [] : reviewProviders(site), query, draftPreview: site.status === 'draft',
     ...(includeBookings && { bookingTelegramAvailable: !catalog && !previewAllowed && !!site.show_booking && telegramNotificationsReady(env) &&
-      !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) }) });
+      !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) }) }, 200, {}, !!previewAllowed);
   if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, catalog ? 'menu' : 'visit', source));
   return response;
 }
@@ -2019,11 +2088,14 @@ export function createApp(assets) {
         const legacySection = path.match(/^\/admin\/sites\/([a-z0-9-]+)\/(bookings|feedback|analytics|tips)\/?$/);
         if (!bookingsEnabled(env) && (legacySection?.[2] === 'bookings' || /^\/admin\/bookings(?:\/|$)/.test(path))) return redirect('/admin');
         if (legacySection) return redirect('/admin/' + legacySection[2] + '?site=' + legacySection[1]);
-        if ((path === '/' && !url.searchParams.has('nfc')) || path === '/admin' || path.startsWith('/admin/')) return shell(assets);
+        if ((path === '/' && !url.searchParams.has('nfc')) || path === '/admin' || path.startsWith('/admin/')) {
+          return shell(assets, null, 200, {}, true);
+        }
         return await publicPage(request, url, env, assets, ctx);
       } catch (error) {
-        if (!error.status) console.error(error);
-        return json({ error: error.status ? error.message : 'Внутренняя ошибка. Обновите страницу и попробуйте ещё раз.' }, error.status || 500);
+        if (!error.status) console.error('Could not handle application request');
+        return withRetryAfter(json({ error: error.status ? error.message : 'Внутренняя ошибка. Обновите страницу и попробуйте ещё раз.' },
+          error.status || 500), error);
       }
     },
   };

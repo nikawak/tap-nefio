@@ -266,6 +266,28 @@ test('SMS and Viber codes are limited to assigned phones, expire and can only be
   assert.equal((await request('/api/sites', { cookie: viberCookie })).status, 401);
 });
 
+test('SMS and Viber share a cost ceiling without exposing registered numbers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-29T09:04:00Z') });
+  const { db, request, env, deliveries, jobs } = fixture(t);
+  env.OWNER_PHONE = '+375291000001';
+  db.prepare('INSERT INTO site_admins VALUES (?, ?)').run('moka', manager);
+  db.prepare('INSERT INTO admin_profiles (email, first_name, last_name, phone) VALUES (?, ?, ?, ?)')
+    .run(manager, profile.first_name, profile.last_name, adminPhone);
+  db.prepare('INSERT INTO request_budgets VALUES (?, ?, ?, ?)').run('phone', '', Math.floor(Date.now() / 3600000) * 3600, 29);
+  const start = (channel, phone) => request('/auth/phone/start', { method: 'POST', body: { channel, phone } });
+  const responses = await Promise.all([start('sms', env.OWNER_PHONE), start('viber', adminPhone), start('sms', '+375291000002')]);
+  for (const response of responses) {
+    assert.equal(response.status, 202);
+    const body = await response.json();
+    assert.match(body.challenge, /^[a-zA-Z0-9_-]{43}$/);
+    assert.equal(body.retryIn, 60);
+  }
+  await Promise.all(jobs);
+  assert.equal(deliveries.length, 1);
+  assert.equal(db.prepare("SELECT used FROM request_budgets WHERE kind='phone'").get().used, 30);
+  assert.equal(db.prepare('SELECT COUNT(*) AS total FROM phone_login_codes').get().total, 1);
+});
+
 test('Telegram accepts a signed assigned phone and ignores a matching nickname on a different number', async (t) => {
   const { request, googleLogin, oauthLogin } = fixture(t);
   const cookie = signInCookie(await googleLogin(owner));

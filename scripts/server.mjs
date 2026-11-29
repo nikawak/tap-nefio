@@ -25,6 +25,7 @@ if (publicUrl.protocol !== 'https:' || publicUrl.href !== publicUrl.origin + '/'
 
 const folder = resolve(TAP_DATA_DIR);
 const photos = resolve(folder, 'menu-photos');
+process.umask(0o077);
 mkdirSync(photos, { recursive: true, mode: 0o700 });
 const db = openDatabase(resolve(folder, 'tap.sqlite'));
 db.exec('PRAGMA journal_mode=WAL;');

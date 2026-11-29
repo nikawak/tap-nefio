@@ -92,7 +92,7 @@ export function photoBucket(folder) {
 }
 
 export function nodeServer(makeApp, env, originFor) {
-  return createServer(async (incoming, outgoing) => {
+  return createServer({ headersTimeout: 15000, requestTimeout: 60000 }, async (incoming, outgoing) => {
     try {
       if (!incoming.url?.startsWith('/')) {
         outgoing.writeHead(400).end();
@@ -115,9 +115,9 @@ export function nodeServer(makeApp, env, originFor) {
       outgoing.writeHead(response.status, outbound);
       if (response.body && incoming.method !== 'HEAD') await pipeline(Readable.fromWeb(response.body), outgoing);
       else outgoing.end();
-    } catch (error) {
+    } catch {
       if (outgoing.destroyed) return;
-      console.error(error);
+      console.error('Could not handle HTTP request');
       if (outgoing.headersSent) outgoing.destroy();
       else outgoing.writeHead(500).end();
     }
