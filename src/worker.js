@@ -569,7 +569,7 @@ function guestContactFields(data) {
     return url.href;
   };
   return { contact_address: data.contact_address === undefined ? null : field(data, 'contact_address', 240), contact_phone: phone,
-    directions_url: link('directions_url', 'для маршрута'), appointment_url: link('appointment_url', 'для записи') };
+    directions_url: link('directions_url', 'для маршрута'), appointment_url: link('appointment_url', 'для бронирования') };
 }
 
 function siteFields(data, site) {
@@ -1316,7 +1316,7 @@ async function updateBooking(request, db, siteId, id) {
 async function recordFeedback(request, url, db, slug) {
   if (request.headers.get('origin') !== url.origin) fail(403, 'Откройте форму на странице заведения.');
   const site = await findSite(db, slug);
-  if (site?.status !== 'live' || !reviewProviders(site).length) fail(404, 'Отзывы для этого заведения недоступны.');
+  if (site?.status !== 'live' || !site.show_reviews) fail(404, 'Отзывы для этого заведения недоступны.');
   const data = await body(request, 8192);
   if (typeof data.id !== 'string' || !uuidPattern.test(data.id) || ![1, 2, 3].includes(data.rating)) {
     fail(400, 'Укажите оценку и заполните отзыв.');
@@ -1912,7 +1912,6 @@ export function createApp(assets) {
           const includeBookings = bookingsEnabled(env);
           const about = assets['about.html'].text
             .replace('<!--booking-meta-->', includeBookings ? ', бронирование' : '')
-            .replace('<!--booking-title-->Онлайн-запись', includeBookings ? 'Бронь и запись' : 'Онлайн-запись')
             .replace('<!--booking-intro-->Ведите', includeBookings ? 'Принимайте заявки на столик или ведите' : 'Ведите');
           return htmlResponse(request.method === 'HEAD' ? null : about);
         }

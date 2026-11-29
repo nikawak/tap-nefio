@@ -184,7 +184,7 @@ test('private feedback is scoped to the venue, facilitates retries, and can be m
   assert.equal((await request('/moka-coffee/go/maps')).status, 404);
 });
 
-test('guest blocks can be reordered by assigned administrators, and the rating requires an enabled link', async (t) => {
+test('assigned administrators can reorder guest blocks and enable private feedback without map links', async (t) => {
   const { menu, request } = fixture(t);
   const path = sitePath + '/guest';
   const { site } = await menu('manager');
@@ -205,7 +205,9 @@ test('guest blocks can be reordered by assigned administrators, and the rating r
   assert.equal((await put({ guest_order: guest_order.slice(1) })).status, 400);
   assert.equal((await put({ yandex_review_url: 'javascript:void(0)' })).status, 400);
   assert.equal((await put({})).status, 200);
-  assert.doesNotMatch((await page()).markup, /data-open-feedback/);
+  const privateOnly = await page();
+  assert.match(privateOnly.markup, /data-open-feedback/);
+  assert.deepEqual(privateOnly.model.reviewProviders, []);
   const yandex = 'https://yandex.by/maps/157/minsk/';
   const google = 'https://maps.google.com/';
   assert.equal((await put({ yandex_review_url: yandex })).status, 409);

@@ -29,7 +29,7 @@ const bookingActions = { pending: [['confirmed', 'Подтвердить'], ['de
 const guestBlockLabels = {
   offer: 'Подарок или акция',
   hours: 'Время работы', wifi: 'Гостевой Wi-Fi', menu: 'Меню', services: 'Услуги', booking: 'Забронировать столик', feedback: 'Оценить заведение',
-  contacts: 'Контакты и маршрут', appointment: 'Записаться', website: 'Официальный сайт', tips: 'Чаевые',
+  contacts: 'Контакты и маршрут', appointment: 'Бронирование', website: 'Официальный сайт', tips: 'Чаевые',
   telegram: 'Telegram', instagram: 'Instagram', vk: 'ВКонтакте',
 };
 const catalogEditor = {
@@ -297,9 +297,10 @@ function tipsAnalytics({ counts, paid }) {
 }
 
 function siteIcon(site, large = false) {
-  const icon = site.type === 'Барбершоп' ? 'scissors' : { coffee: 'coffee', garden: 'leaf' }[site.theme] || 'globe';
   const logoPhoto = site.logo_photo_url || site.logo_url;
-  return logoPhoto ? `<img class="site-icon" src="${html(logoPhoto)}" alt="">` : `<span class="site-icon">${svg(icon, large ? 28 : 18)}</span>`;
+  if (logoPhoto) return `<img class="site-icon" src="${html(logoPhoto)}" alt="">`;
+  const initial = site.name?.match(/[\p{L}\p{N}]/u)?.[0]?.toLocaleUpperCase('ru');
+  return `<span class="site-icon site-monogram${large ? ' large' : ''}" aria-hidden="true">${initial ? html(initial) : svg('globe')}</span>`;
 }
 
 function statusBadge(status) {
@@ -502,12 +503,12 @@ function siteForm(site = {}) {
   <fieldset class="form-stack site-contact-fields"><legend>Ссылки для гостей</legend>
     ${Object.entries(siteLinks).map(([key, [label, placeholder]]) => siteLinkOption(site, key, label, placeholder)).join('')}
   </fieldset>
-  <fieldset class="form-stack site-contact-fields"><legend>Контакты и онлайн-запись</legend>
+  <fieldset class="form-stack site-contact-fields"><legend>Контакты и бронирование</legend>
     <div class="form-grid">
       <label>Адрес заведения<input name="contact_address" maxlength="240" autocomplete="off" value="${value('contact_address')}"></label>
       <label>Телефон для гостей<input name="contact_phone" type="tel" maxlength="32" autocomplete="off" placeholder="+375…" value="${value('contact_phone')}"></label>
       <label>Ссылка для маршрута<input name="directions_url" type="url" maxlength="2048" placeholder="https://…" value="${value('directions_url')}"></label>
-      <label>Ссылка на сервис записи<input name="appointment_url" type="url" maxlength="2048" placeholder="https://…" value="${value('appointment_url')}"></label>
+      <label>Ссылка на сервис бронирования<input name="appointment_url" type="url" maxlength="2048" placeholder="https://…" value="${value('appointment_url')}"></label>
     </div>
     <p class="muted">Пустые поля скрыты на гостевой странице.</p>
   </fieldset>
@@ -548,12 +549,8 @@ function guestLayoutForm(site) {
         </select>
       </label>
       <fieldset class="form-stack site-contact-fields"><legend>Порядок элементов</legend>
-        <p class="muted">Порядок применяется к включённым элементам на гостевой странице.</p>
-        <ol class="guest-order">${order.map((key, index) => `<li data-guest-block="${key}"><span>${guestBlockLabels[key]}</span>
-          <div class="heading-actions">
-            <button type="button" class="button secondary" data-guest-move="-1" aria-label="${guestBlockLabels[key]}: выше" ${index === 0 ? 'disabled' : ''}>Выше</button>
-            <button type="button" class="button secondary" data-guest-move="1" aria-label="${guestBlockLabels[key]}: ниже" ${index === order.length - 1 ? 'disabled' : ''}>Ниже</button>
-          </div></li>`).join('')}</ol>
+        <p class="muted">Перетаскивайте элементы за ручки. Новый порядок включённых элементов появится после сохранения.</p>
+        <ol class="guest-order">${order.map((key) => `<li data-guest-block="${key}">${sortHandle(guestBlockLabels[key])}<span>${guestBlockLabels[key]}</span></li>`).join('')}</ol>
       </fieldset>
       <p class="form-error" role="alert"></p>
       <div class="form-footer"><button type="submit" class="button primary">Сохранить</button></div>
@@ -565,7 +562,7 @@ function reviewSettings(site) {
   return `<details class="panel form-panel feedback-settings"><summary>Настройки отзывов</summary>
     <form id="reviewSettingsForm" class="form-stack" data-version="${site.guest_version}">
       ${siteOption('show_reviews', 'Показывать кнопку «Оценить заведение»', enabled, `<div class="form-stack">
-        <p class="muted">Кнопка появится после добавления хотя бы одной ссылки.</p>
+        <p class="muted">При оценке 1–3 гость может отправить приватный отзыв. Добавьте ссылки, чтобы гости также могли оставить отзыв на картах.</p>
         <div class="form-grid">${Object.entries(reviewLabels).map(([key, label]) => `<label>${label}
           <input name="${key}_review_url" type="url" maxlength="2048" placeholder="https://…" value="${html(site[key + '_review_url'])}" ${enabled ? '' : 'disabled'}>
         </label>`).join('')}</div>
@@ -599,8 +596,8 @@ function telegramSettings(settings) {
     ${ready ? '' : '<p class="muted">Бот Nefio ещё не подключён на сервере.</p>'}
     <div class="form-stack">
       <p>${staffConnected ? 'Служебный чат подключён.' : 'Служебный чат ещё не подключён.'} ${state.bookingsEnabled
-        ? 'Оповещения приходят при новой заявке на столик или новом приватном отзыве.'
-        : 'Оповещения приходят при новом приватном отзыве.'}</p>
+        ? 'В этот чат приходят новые заявки на столик и уведомления об оценках 1–3 с приватным отзывом.'
+        : 'В этот чат приходят уведомления, когда гость ставит 1–3 звезды и отправляет приватный отзыв.'}</p>
       <div class="heading-actions">
         ${ready ? button(staffConnected ? 'Сменить чат' : 'Подключить чат', 'telegram', 'telegram-connect', 'secondary') : ''}
         ${staffConnected ? button('Отключить чат', '', 'telegram-disconnect', 'secondary') : ''}
@@ -617,19 +614,8 @@ function telegramSettings(settings) {
     </form>` : ''}</details>`;
 }
 
-function moveGuestBlock(trigger) {
-  const row = trigger.closest('[data-guest-block]');
-  const up = trigger.dataset.guestMove === '-1';
-  const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
-  if (!neighbor) return;
-  if (up) neighbor.before(row);
-  else neighbor.after(row);
-  const rows = [...row.parentElement.children];
-  rows.forEach((item, index) => {
-    item.querySelector('[data-guest-move="-1"]').disabled = index === 0;
-    item.querySelector('[data-guest-move="1"]').disabled = index === rows.length - 1;
-  });
-  (trigger.disabled ? row.querySelector('button:not(:disabled)') : trigger).focus();
+function sortHandle(name) {
+  return `<button type="button" class="sort-handle" data-sort-handle title="Перетащить" aria-label="Изменить порядок: ${html(name)}" aria-keyshortcuts="ArrowUp ArrowDown">${svg('grip', 20)}</button>`;
 }
 
 function itemVisibility(item) {
@@ -642,16 +628,12 @@ function itemVisibility(item) {
 function itemsContent(site, items, catalog) {
   const buttonStatus = !site[catalog.visible] ? 'скрыта с гостевой страницы' : site[catalog.url] ? 'открывает внешнюю ссылку' : 'показывается гостям';
   const isMenu = catalog.path === 'menu';
-  return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.label}</h2><p>Кнопка «${catalog.button}» ${buttonStatus}.</p></div>
+  return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.label}</h2><p>Кнопка «${catalog.button}» ${buttonStatus}.</p>${items.length > 1 ? '<p>Перетаскивайте позиции за ручки, чтобы изменить порядок.</p>' : ''}</div>
     <div class="heading-actions">${button(catalog.settings, 'settings', 'menu-link', 'secondary')}
     ${button('Импорт из файла', '', 'menu-import', 'secondary')}${button('Добавить позицию', 'plus', 'new-item')}</div></div>
     ${items.length ? `<div class="panel table-wrap"><table id="menuItemList"><thead><tr><th><span class="sr-only">Порядок</span></th><th>Название</th><th>Категория</th><th class="numeric">Цена</th>${isMenu ? '' : '<th>Наличие</th>'}<th><span class="sr-only">Действия</span></th></tr></thead>
-      <tbody>${items.map((item, index) => `<tr data-menu-row="${html(item.id)}"><td class="item-order-cell">
-      ${items.length > 1 ? `<span class="item-order-handle" data-item-drag title="Перетащить" aria-hidden="true">${svg('grip', 20)}</span>
-      <div class="item-order-buttons">
-        <button type="button" data-action="move-item" data-id="${html(item.id)}" data-direction="-1" aria-label="${html(item.name)}: переместить выше" ${index === 0 ? 'disabled' : ''}>Выше</button>
-        <button type="button" data-action="move-item" data-id="${html(item.id)}" data-direction="1" aria-label="${html(item.name)}: переместить ниже" ${index === items.length - 1 ? 'disabled' : ''}>Ниже</button>
-      </div>` : ''}</td>
+      <tbody>${items.map((item) => `<tr data-menu-row="${html(item.id)}"><td class="item-order-cell">
+      ${items.length > 1 ? sortHandle(item.name) : ''}</td>
       <td><div class="table-item">${item.photo_url ? `<img src="${html(item.photo_url)}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}
       <div><strong>${html(item.name)}</strong>${item.description ? `<small class="table-note">${html(item.description)}</small>` : ''}
       ${isMenu ? `<div class="item-visibility">${itemVisibility(item)}</div>` : ''}</div></div></td>
@@ -869,7 +851,7 @@ function detailContent(current, bundle) {
 }
 
 function appointmentButton(url) {
-  return `<a class="public-button main-action" href="${html(url)}" target="_blank" rel="noopener noreferrer"><span>${svg('calendar')}Записаться</span>${svg('external', 16)}</a>`;
+  return `<a class="public-button main-action" href="${html(url)}" target="_blank" rel="noopener noreferrer"><span>${svg('calendar')}Бронирование</span>${svg('external', 16)}</a>`;
 }
 
 function guestOffer(site) {
@@ -881,7 +863,7 @@ function guestOffer(site) {
     : `<div class="public-button guest-offer">${content}</div>`;
 }
 
-function guestActions({ site, reviewProviders, tips }, base, query) {
+function guestActions({ site, tips }, base, query) {
   const blocks = {
     offer: guestOffer(site),
     hours: site.show_hours !== 0 && site.opening_hours && `<dl class="guest-info"><dt>${svg('clock')} Время работы</dt><dd>${html(site.opening_hours)}</dd></dl>`,
@@ -903,7 +885,7 @@ function guestActions({ site, reviewProviders, tips }, base, query) {
         ${site.contact_phone ? `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}Позвонить</span></a>` : ''}
         ${site.directions_url ? `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}Построить маршрут</span></a>` : ''}
       </div>` : ''}</div>`,
-    feedback: reviewProviders?.length && `<button type="button" class="public-button" data-open-feedback aria-haspopup="dialog"><span>${svg('star')}Оценить заведение</span></button>`,
+    feedback: site.show_reviews && `<button type="button" class="public-button" data-open-feedback aria-haspopup="dialog"><span>${svg('star')}Оценить заведение</span></button>`,
     website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}Официальный сайт</span></a>`,
     tips: tips?.length && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}Оставить чаевые</span></a>`,
   };
@@ -933,10 +915,8 @@ function publicCatalog(model, base, query) {
   </header>`;
   const navigation = categories.length > 1 ? `<nav class="public-categories" aria-label="Категории">${categories.map(([category], index) =>
     `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : '';
-  const controls = services
-    ? `${heading}${site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}${navigation}`
-    : `<div class="public-menu-bar">${heading}${navigation}</div>`;
-  return `${controls}
+  return `<div class="public-menu-bar">${heading}${navigation}</div>
+  ${services && site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}
   ${categories.length ? categories.map(([category, entries], index) => `<section class="public-category" id="category-${index + 1}">
     <h3>${html(category)}</h3><ul>${entries.map((item) => `<li><button class="public-item" type="button" data-menu-item="${html(item.id)}" aria-haspopup="dialog">
       ${services && item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
@@ -1143,7 +1123,7 @@ function feedbackDialog({ site, query, reviewProviders }) {
     extra.hidden = rating > 3;
     form.elements.comment.required = !extra.hidden;
     thanks.hidden = rating <= 3;
-    links.hidden = false;
+    links.hidden = reviewProviders.length === 0;
     error.textContent = '';
   });
   form.addEventListener('submit', async (event) => {
@@ -1606,7 +1586,7 @@ function render() {
     }[current.name]();
   }
   clearPhotoPreviews(app);
-  cancelMenuDrag();
+  cancelSortDrag();
   app.innerHTML = structure(current, content);
 }
 
@@ -1644,73 +1624,95 @@ async function copy(text) {
   }
 }
 
-let menuDrag;
+const sortableRow = '[data-menu-row], [data-guest-block]';
+let sortDrag;
 let menuOrderSaving = false;
 
-function startMenuDrag(event) {
-  const handle = event.target.closest('[data-item-drag]');
-  if (!handle || event.button !== 0 || !event.isPrimary || menuDrag || menuOrderSaving) return;
+function startSortDrag(event) {
+  const handle = event.target.closest('[data-sort-handle]');
+  if (!handle || event.button !== 0 || !event.isPrimary || sortDrag || menuOrderSaving) return;
   event.preventDefault();
   handle.setPointerCapture(event.pointerId);
-  menuDrag = { handle, row: handle.closest('[data-menu-row]'), pointerId: event.pointerId, startY: event.clientY };
+  sortDrag = { handle, row: handle.closest(sortableRow), pointerId: event.pointerId, startY: event.clientY, startScroll: window.scrollY };
 }
 
-function checkMenuDropTarget() {
-  const drag = menuDrag;
-  const hit = document.elementFromPoint(drag.x, drag.y)?.closest('[data-menu-row]');
+function checkSortTarget(drag) {
+  const hit = document.elementFromPoint(drag.x, drag.y)?.closest(sortableRow);
   const target = hit?.parentElement === drag.row.parentElement && hit !== drag.row ? hit : null;
   if (target === drag.target) return;
-  drag.target?.removeAttribute('data-menu-drop');
+  drag.target?.removeAttribute('data-sort-drop');
   drag.target = target;
-  if (target) target.dataset.menuDrop = target.rowIndex < drag.row.rowIndex ? 'before' : 'after';
+  if (target) target.dataset.sortDrop = sortBefore(drag.row, target) ? 'before' : 'after';
 }
 
-function trackMenuDrag() {
-  const drag = menuDrag;
+function sortBefore(row, target) {
+  return !!(row.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING);
+}
+
+function trackSortDrag() {
+  const drag = sortDrag;
   drag.frame = 0;
-  checkMenuDropTarget();
   const scroll = drag.y < 64 ? -14 : drag.y > window.innerHeight - 64 ? 14 : 0;
-  if (scroll) {
-    window.scrollBy(0, scroll);
-    drag.frame = requestAnimationFrame(trackMenuDrag);
-  }
+  const oldScroll = window.scrollY;
+  if (scroll) window.scrollBy({ top: scroll, behavior: 'instant' });
+  checkSortTarget(drag);
+  const travel = drag.y - drag.startY + window.scrollY - drag.startScroll;
+  drag.row.style.transform = `translateY(${travel}px)`;
+  if (window.scrollY !== oldScroll) drag.frame = requestAnimationFrame(trackSortDrag);
 }
 
-function updateMenuDrag(event) {
-  const drag = menuDrag;
+function updateSortDrag(event) {
+  const drag = sortDrag;
   if (event.pointerId !== drag?.pointerId || (!drag.active && Math.abs(event.clientY - drag.startY) < 6)) return;
   drag.active = true;
   drag.row.classList.add('is-moving');
   drag.x = event.clientX;
   drag.y = event.clientY;
-  if (!drag.frame) drag.frame = requestAnimationFrame(trackMenuDrag);
+  if (!drag.frame) drag.frame = requestAnimationFrame(trackSortDrag);
 }
 
-function cancelMenuDrag() {
-  if (!menuDrag) return;
-  const { handle, row, target, pointerId, frame } = menuDrag;
-  menuDrag = undefined;
+function cancelSortDrag() {
+  if (!sortDrag) return;
+  const { handle, row, target, pointerId, frame } = sortDrag;
+  sortDrag = undefined;
   if (frame) cancelAnimationFrame(frame);
   row.classList.remove('is-moving');
-  target?.removeAttribute('data-menu-drop');
+  row.style.removeProperty('transform');
+  target?.removeAttribute('data-sort-drop');
   if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
 }
 
-function finishMenuDrag(event) {
-  const drag = menuDrag;
+function finishSortDrag(event) {
+  const drag = sortDrag;
   if (event.pointerId !== drag?.pointerId) return;
   if (event.type === 'pointerup' && drag.active) {
     drag.x = event.clientX;
     drag.y = event.clientY;
-    checkMenuDropTarget();
+    checkSortTarget(drag);
   }
-  const id = drag.row.dataset.menuRow;
-  const target = drag.target?.dataset.menuRow;
-  cancelMenuDrag();
-  if (event.type === 'pointerup' && target) saveMenuOrder(id, target);
+  cancelSortDrag();
+  if (event.type === 'pointerup' && drag.target) sortRows(drag.row, drag.target);
 }
 
-async function saveMenuOrder(id, target, direction) {
+function sortWithKeyboard(event) {
+  if (event.key === 'Escape' && sortDrag) cancelSortDrag();
+  if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  const handle = event.target.closest('[data-sort-handle]');
+  if (!handle || sortDrag || menuOrderSaving) return;
+  event.preventDefault();
+  const row = handle.closest(sortableRow);
+  const target = event.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling;
+  if (target) sortRows(row, target, handle);
+}
+
+function sortRows(row, target, focusedHandle) {
+  if (row.hasAttribute('data-menu-row')) return saveMenuOrder(row.dataset.menuRow, target.dataset.menuRow, !!focusedHandle);
+  if (sortBefore(row, target)) target.before(row);
+  else target.after(row);
+  focusedHandle?.focus();
+}
+
+async function saveMenuOrder(id, target, keepFocus) {
   if (menuOrderSaving) return;
   const { site: { slug }, menuOrderVersion } = state.details;
   const tab = route().tab;
@@ -1723,11 +1725,9 @@ async function saveMenuOrder(id, target, direction) {
     if (route().slug !== slug || route().tab !== tab) return;
     await load();
     toast('Порядок позиций сохранён');
-    if (direction) {
+    if (keepFocus) {
       const row = [...document.querySelectorAll('[data-menu-row]')].find((entry) => entry.dataset.menuRow === id);
-      const button = row?.querySelector('[data-direction="' + direction + '"]:not(:disabled)') ||
-        row?.querySelector('[data-direction]:not(:disabled)');
-      button?.focus({ preventScroll: true });
+      row?.querySelector('[data-sort-handle]')?.focus({ preventScroll: true });
     }
   } catch (error) {
     if (route().slug !== slug || route().tab !== tab) return;
@@ -1777,11 +1777,6 @@ async function onClick(event) {
   const clearPhoto = event.target.closest('[data-clear-photo]');
   if (clearPhoto) {
     selectPhoto(clearPhoto.closest('[data-photo-editor]'), null);
-    return;
-  }
-  const guestMove = event.target.closest('[data-guest-move]');
-  if (guestMove) {
-    moveGuestBlock(guestMove);
     return;
   }
   const nav = event.target.closest('a[data-nav]');
@@ -1926,13 +1921,6 @@ async function onClick(event) {
   if (action === 'menu-link') menuLinkDialog(state.details.site, catalog);
   if (action === 'menu-import') menuImportDialog(state.details.site, catalog);
   if (action === 'toggle-item-visibility') return toggleMenuItemVisibility(trigger);
-  if (action === 'move-item') {
-    const { id, direction } = trigger.dataset;
-    const items = state.details.items;
-    const index = items.findIndex((entry) => entry.id === id);
-    const target = items[index + Number(direction)];
-    if (index >= 0 && target) await saveMenuOrder(id, target.id, direction);
-  }
   if (action === 'edit-item') {
     const item = state.details.items.find((entry) => entry.id === trigger.dataset.id);
     if (item) itemDialog(item, catalog);
@@ -2130,11 +2118,10 @@ async function start() {
     document.addEventListener('click', onClick);
     document.addEventListener('submit', onSubmit);
     for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(type, photoDrop);
-    document.addEventListener('pointerdown', startMenuDrag);
-    document.addEventListener('pointermove', updateMenuDrag);
-    document.addEventListener('pointerup', finishMenuDrag);
-    document.addEventListener('pointercancel', finishMenuDrag);
-    document.addEventListener('lostpointercapture', finishMenuDrag);
+    document.addEventListener('pointerdown', startSortDrag);
+    document.addEventListener('pointermove', updateSortDrag);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(type, finishSortDrag);
+    document.addEventListener('keydown', sortWithKeyboard);
     document.addEventListener('change', (event) => {
       const input = event.target;
       if (input.id === 'period') { state.days = Number(input.value); load(); }

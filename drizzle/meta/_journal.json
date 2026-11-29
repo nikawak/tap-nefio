@@ -23,6 +23,7 @@
     { "idx": 18, "version": "6", "when": 1795219218000, "tag": "0018_guest_contacts_and_notifications", "breakpoints": true },
     { "idx": 19, "version": "6", "when": 1795219219000, "tag": "0019_guest_offer", "breakpoints": true },
     { "idx": 20, "version": "6", "when": 1795219220000, "tag": "0020_guest_social_style", "breakpoints": true },
-    { "idx": 21, "version": "6", "when": 1795219221000, "tag": "0021_booking_notifications", "breakpoints": true }
+    { "idx": 21, "version": "6", "when": 1795219221000, "tag": "0021_booking_notifications", "breakpoints": true },
+    { "idx": 22, "version": "6", "when": 1795219222000, "tag": "0022_venue_demos", "breakpoints": true }
   ]
 }

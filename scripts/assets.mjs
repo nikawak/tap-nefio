@@ -21,6 +21,11 @@ const types = {
   'coffe1/cover.jpg': 'image/jpeg',
   'coffe1/logo.png': 'image/png',
   'barbershop/cover.jpg': 'image/jpeg',
+  'barbershop/logo.png': 'image/png',
+  'orangery/cover.jpg': 'image/jpeg',
+  'orangery/logo.png': 'image/png',
+  'krug/cover.jpg': 'image/jpeg',
+  'krug/logo.png': 'image/png',
 };
 
 export function readAssets() {

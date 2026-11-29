@@ -51,10 +51,17 @@ async function notificationMessage(env, job, now) {
       JOIN sites s ON s.id=n.site_id WHERE n.site_id=? AND n.staff_chat_id <> ''`).bind(job.site_id).first();
     if (!site) return null;
     const booking = job.kind === 'staff_booking';
+    let details = '';
+    if (!booking) {
+      const feedback = await db.prepare('SELECT rating FROM site_feedback WHERE site_id=? AND id=?')
+        .bind(job.site_id, job.subject_id).first();
+      if (!feedback) return null;
+      details = `\nОценка ${feedback.rating}/5. Гость отправил сообщение.`;
+    }
     const title = booking ? 'Новая заявка на столик' : 'Новый приватный отзыв';
     const path = booking ? '/admin/bookings' : '/admin/feedback';
     const filters = new URLSearchParams({ site: site.slug, id: job.subject_id });
-    return { chat_id: site.staff_chat_id, text: `${title} · ${site.name}\n${botOrigin(env)}${path}?${filters}`,
+    return { chat_id: site.staff_chat_id, text: `${title} · ${site.name}${details}\n${botOrigin(env)}${path}?${filters}`,
       link_preview_options: { is_disabled: true } };
   }
 

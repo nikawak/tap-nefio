@@ -121,8 +121,8 @@ test('bookings are hidden and inaccessible by default while existing configurati
   assert.equal(reportSite.show_booking, undefined);
   assert.ok(!reportSite.guest_order.includes('booking'));
   const about = await (await request('/about')).text();
-  assert.match(about, /Онлайн-запись/);
-  assert.doesNotMatch(about, /бронирован|столик/i);
+  assert.match(about, /Бронирование/);
+  assert.doesNotMatch(about, /заявки на столик/i);
   for (const path of ['/api/bookings', '/api/bookings/summary', detail + '/bookings']) {
     assert.equal((await request(path)).status, 404);
   }

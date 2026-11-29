@@ -176,10 +176,16 @@ test('pausing bookings keeps queued booking notices and continues delivering pri
   assert.deepEqual(await (await telegram(202, '/start guest_' + data.telegram_code)).json(), { ok: true });
   assert.ok(db.prepare('SELECT telegram_code_hash FROM site_bookings WHERE id=?').get(data.id).telegram_code_hash);
   const review = { id: crypto.randomUUID(), rating: 2, comment: 'Проверка', guest_name: 'Алина' };
+  db.prepare("UPDATE sites SET yandex_review_url='', google_review_url='' WHERE id='moka'").run();
+  assert.equal((await request('/api/feedback/moka-coffee', { method: 'POST', data: { ...review, rating: 5 } })).status, 400);
+  assert.equal((await request('/api/feedback/moka-coffee', { method: 'POST', data: { ...review, comment: '' } })).status, 400);
+  assert.equal((await request('/api/feedback/moka-coffee', { method: 'POST', data: review })).status, 201);
   assert.equal((await request('/api/feedback/moka-coffee', { method: 'POST', data: review })).status, 201);
   await Promise.all([deliverTelegramNotifications(env), deliverBookingEmails(env)]);
   assert.equal(messages.length, 1);
-  assert.match(messages[0].text, /\/admin\/feedback/);
+  assert.equal(String(messages[0].chat_id), '101');
+  assert.match(messages[0].text, /Оценка 2\/5\. Гость отправил сообщение/);
+  assert.ok(messages[0].text.includes(`/admin/feedback?site=moka-coffee&id=${review.id}`));
   assert.equal(db.prepare("SELECT attempts FROM telegram_notifications WHERE kind='staff_booking'").get().attempts, 0);
   assert.equal(db.prepare('SELECT attempts FROM booking_email_notifications').get().attempts, 0);
   env.BOOKINGS_ENABLED = '1';

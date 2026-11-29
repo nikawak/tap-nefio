@@ -108,6 +108,19 @@ test('the barbershop demo ships with a published service catalog next to the exi
   assert.equal((await request(new URL(home.site.cover_url).pathname)).headers.get('Content-Type'), 'image/jpeg');
   assert.equal((await model(await request('/coffe1'))).site.name, 'Кофе 01');
 
+  db.exec(read('drizzle/0022_venue_demos.sql'));
+  const kontur = await model(await request('/barbershop'));
+  assert.equal(kontur.site.wifi_name, 'KONTUR_GUEST');
+  assert.equal(kontur.site.show_reviews, 1);
+  assert.ok(kontur.site.contact_address && kontur.site.appointment_url && kontur.site.offer_title);
+  for (const [slug, theme, count] of [['barbershop', 'graphite', 12], ['orangery', 'garden', 6], ['krug', 'clay', 6]]) {
+    const { site } = await model(await request('/' + slug));
+    assert.equal(site.theme, theme);
+    assert.equal((await request(new URL(site.logo_url).pathname)).headers.get('Content-Type'), 'image/png');
+    assert.equal((await request(new URL(site.cover_url).pathname)).headers.get('Content-Type'), 'image/jpeg');
+    assert.equal((await model(await request('/' + slug + '/services'))).items.length, count);
+  }
+
   db.prepare('UPDATE items SET price=? WHERE id=?').run(5200, services.items[0].id);
   db.exec(migration);
   const updated = await model(await request('/barbershop/services'));
@@ -138,15 +151,15 @@ test('guest contacts and appointment links appear independently and older editor
   assert.match(app.innerHTML, /&lt;этаж 2&gt;/);
   assert.match(app.innerHTML, /href="tel:\+375290000001"/);
   assert.match(app.innerHTML, /href="https:\/\/maps\.example\.test\/venue".*Построить маршрут/);
-  assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Записаться/);
+  assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Бронирование/);
   landing(services);
-  assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Записаться/);
+  assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Бронирование/);
   const basic = { name: 'Мока', type: 'Кофейня', theme: 'coffee', currency: 'BYN', status: 'live' };
   assert.equal((await request('/api/sites/demo-contacts', 'PUT', basic)).status, 200);
   landing(await model(await request('/demo-contacts')));
   assert.match(app.innerHTML, /Позвонить/);
   assert.equal((await request('/api/sites/demo-contacts', 'PUT', { ...basic, appointment_url: '', contact_phone: '' })).status, 200);
   landing(await model(await request('/demo-contacts')));
-  assert.doesNotMatch(app.innerHTML, /Записаться|Позвонить/);
+  assert.doesNotMatch(app.innerHTML, /Бронирование|Позвонить/);
   assert.match(app.innerHTML, /Построить маршрут/);
 });
