@@ -50,6 +50,8 @@ const tipLinks = {
   'bepaid-link': 'Платёжная ссылка bePaid',
 };
 const tipLabels = { ...tipLinks, bepaid: 'Оплата картой через bePaid' };
+const staffTipProviders = ['alpha', 'moneyapp', 'teacode'];
+const staffTipPath = (slug, id) => '/' + slug + '/tips/staff/' + id;
 const themes = {
   light: 'Светлая', dark: 'Тёмная', coffee: 'Кофе', slate: 'Сланец', garden: 'Базилик',
   indigo: 'Индиго', lavender: 'Лаванда', peach: 'Персик', sand: 'Песок', walnut: 'Орех',
@@ -355,8 +357,9 @@ function siteFilterControl(sites) {
 function tipsContent({ sites, tips, settings }) {
   return `<div class="page-heading"><div><h1>Чаевые</h1><p>Переходы по платёжным ссылкам и оплаты, подтверждённые bePaid.</p></div>
     <div class="heading-actions">${siteFilterControl(sites)}${periodControl()}</div></div>
-    ${tipsAnalytics(tips)}${settings ? tipsForm(settings, route().site) : state.user.role === 'owner' && sites.length
-      ? '<p class="muted tips-settings-hint">Выберите заведение, чтобы настроить способы приёма чаевых.</p>' : ''}`;
+    ${settings ? tipStaffPanel(settings.staff) + tipsForm(settings, route().site) : state.user.role === 'owner' && sites.length
+      ? '<p class="muted tips-settings-hint">Выберите заведение, чтобы настроить чаевые.</p>' : ''}
+    ${tipsAnalytics(tips)}`;
 }
 
 function sitesContent(data) {
@@ -763,9 +766,48 @@ function accessContent(admins) {
   </div>`;
 }
 
+function tipStaffPanel(staff = []) {
+  return `<section id="personalTips" class="panel form-panel tips-settings"><h2>Личные чаевые</h2>
+    <p>Гость выбирает сотрудника и переходит на его страницу для чаевых.</p>
+    ${staff.length ? `<ul class="access-list">${staff.map(({ id, name, provider, enabled }) => `<li>
+      <div class="admin-identity"><div><strong>${html(name)}</strong><small>${html(tipLinks[provider])}${enabled ? '' : ' · Скрыто'}</small></div></div>
+      <div class="row-actions">
+        <button type="button" class="icon-button" data-action="copy-tip-staff" data-id="${html(id)}" ${enabled ? '' : 'disabled'}
+          aria-label="Скопировать ссылку для ${html(name)}" title="Скопировать ссылку">${svg('link', 18)}</button>
+        <button type="button" class="icon-button" data-action="edit-tip-staff" data-id="${html(id)}"
+          aria-label="Изменить данные сотрудника ${html(name)}" title="Изменить">${svg('pencil', 18)}</button>
+        <button type="button" class="icon-button danger" data-action="delete-tip-staff" data-id="${html(id)}"
+          aria-label="Удалить сотрудника ${html(name)}" title="Удалить">${svg('trash', 18)}</button>
+      </div></li>`).join('')}</ul>` : ''}
+    ${button('Добавить сотрудника', 'plus', 'new-tip-staff')}
+  </section>`;
+}
+
+function tipStaffDialog(slug, person = {}) {
+  showModal(person.id ? 'Изменить данные сотрудника' : 'Добавить сотрудника', `<form id="tipStaffForm" class="form-stack"
+    data-slug="${html(slug)}" data-id="${html(person.id)}" data-version="${html(person.version)}">
+    <label>Имя для гостей<input name="name" value="${html(person.name)}" required maxlength="90" placeholder="Например, Анна П."></label>
+    <label>Сервис чаевых<select name="provider">${staffTipProviders.map((id) =>
+      `<option value="${id}" ${person.provider === id ? 'selected' : ''}>${html(tipLinks[id])}</option>`).join('')}</select></label>
+    <label>Личная платёжная ссылка<input name="url" type="url" value="${html(person.url)}" required maxlength="2048" placeholder="https://…">
+    <small>Если у сотрудника есть QR-код, отсканируйте его и скопируйте адрес страницы.</small></label>
+    <label class="check-label"><input name="enabled" type="checkbox" ${person.enabled !== 0 ? 'checked' : ''}>Показывать гостям</label>
+    <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}
+    <button class="button primary" type="submit">Сохранить</button></div></form>`);
+}
+
+function replaceTipStaff(slug, staff) {
+  const current = route();
+  const settings = state.data?.report?.settings;
+  if (current.name !== 'tips' || current.site !== slug || !settings) return;
+  settings.staff = staff;
+  const panel = app.querySelector('#personalTips');
+  if (panel) panel.outerHTML = tipStaffPanel(staff);
+}
+
 function tipsForm(settings, slug) {
   const checkout = settings.checkout;
-  return `<section class="panel form-panel tips-settings"><h2>Настройки приёма чаевых</h2><p>Включите способы, которые хотите показать гостям, и укажите получателя для каждого.</p>
+  return `<section class="panel form-panel tips-settings"><h2>Другие способы приёма чаевых</h2><p>Здесь можно подключить чаевые команде или оплату через bePaid.</p>
   <form id="tipsForm" class="form-stack tip-settings" data-slug="${html(slug)}">
   ${Object.entries(tipLinks).map(([id, label]) => {
     const item = settings.links[id] || {};
@@ -912,7 +954,7 @@ function guestReview(reviewProviders) {
   </button>`;
 }
 
-function guestActions({ site, tips, reviewProviders = [], externalCatalogRedirect }, base, query) {
+function guestActions({ site, tips, hasPersonalTips, reviewProviders = [], externalCatalogRedirect }, base, query) {
   const catalog = catalogLabel(site);
   const blocks = {
     offer: guestOffer(site),
@@ -933,7 +975,7 @@ function guestActions({ site, tips, reviewProviders = [], externalCatalogRedirec
     directions: site.directions_url && `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}Построить маршрут</span></a>`,
     feedback: site.show_reviews && guestReview(reviewProviders),
     website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}Официальный сайт</span></a>`,
-    tips: tips?.length && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}${guestFormat(site, 'tips') === 'tile' ? 'Чаевые' : 'Оставить чаевые'}</span></a>`,
+    tips: (hasPersonalTips || tips?.length) && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}${guestFormat(site, 'tips') === 'tile' ? 'Чаевые' : 'Оставить чаевые'}</span></a>`,
   };
   for (const key of socialBlocks) {
     const [name, icon] = actionInfo[key];
@@ -1216,8 +1258,15 @@ function tipsLanding(model) {
   let title = 'Оставить чаевые';
   let content;
   if (view === 'tip-options') {
-    content = `<div class="tip-choices">${model.methods.map((method) => `<a class="public-button tip-choice" href="${html(locationFor('/' + method.id))}" target="_top">
-      <span><strong>${html(method.label)}</strong>${recipient(method)}</span>${method.test ? '<small>Тест</small>' : ''}</a>`).join('')}</div>`;
+    const { methods, recipients = [] } = model;
+    if (recipients.length) title = 'Кому оставить чаевые?';
+    const people = recipients.length ? `<div class="tip-choices">${recipients.map(({ id, name }) =>
+      `<a class="public-button tip-choice" href="${html(staffTipPath(site.slug, id) + (model.query || ''))}" target="_top">
+      <span><strong>${html(name)}</strong></span>${svg('chevron', 16)}</a>`).join('')}</div>` : '';
+    const other = methods.length ? `<div class="tip-choices">${recipients.length ? '<h2 class="tip-group-heading">Другие способы</h2>' : ''}
+      ${methods.map((method) => `<a class="public-button tip-choice" href="${html(locationFor('/' + method.id))}" target="_top">
+      <span><strong>${html(method.label)}</strong>${recipient(method)}</span>${method.test ? '<small>Тест</small>' : ''}</a>`).join('')}</div>` : '';
+    content = people + other;
   } else if (view === 'tip-amount') {
     content = `<p class="tip-provider">bePaid · ${recipient(model.chosen)}</p>
     ${model.chosen.test ? '<p class="tip-note">Тестовый режим оплаты</p>' : ''}
@@ -2000,6 +2049,27 @@ async function onClick(event) {
     return;
   }
   const action = trigger.dataset.action;
+  if (action.endsWith('-tip-staff')) {
+    const slug = route().site;
+    const settings = state.data?.report?.settings;
+    if (!slug || !settings) return;
+    if (action === 'new-tip-staff') return tipStaffDialog(slug);
+    const person = settings.staff?.find(({ id }) => id === trigger.dataset.id);
+    if (!person) return;
+    if (action === 'edit-tip-staff') return tipStaffDialog(slug, person);
+    if (action === 'delete-tip-staff') {
+      showModal('Удалить сотрудника?', `<form id="tipStaffRemoveForm" class="form-stack" data-slug="${html(slug)}"
+        data-id="${html(person.id)}" data-version="${html(person.version)}">
+        <p>${html(person.name)} исчезнет из списка, а ссылка на его чаевые в «Тап.» закроется.</p>
+        <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}
+        <button class="button danger-button" type="submit">Удалить</button></div></form>`);
+    }
+    if (action === 'copy-tip-staff' && person.enabled) {
+      try { await copy(location.origin + staffTipPath(slug, person.id)); toast('Личная ссылка скопирована'); }
+      catch (error) { toast(error.message, 'close'); }
+    }
+    return;
+  }
   if (action === 'theme-catalogue') {
     openThemeCatalogue(trigger);
     return;
@@ -2183,7 +2253,8 @@ async function onSubmit(event) {
     await load();
     return;
   }
-  if (!['siteForm', 'itemForm', 'adminForm', 'removeForm', 'tipsForm', 'menuLinkForm', 'menuImportForm', 'themeForm', 'guestLayoutForm', 'offerSettingsForm', 'reviewSettingsForm', 'bookingSettingsForm', 'telegramSettingsForm'].includes(form.id)) return;
+  const staffForm = ['tipStaffForm', 'tipStaffRemoveForm'].includes(form.id);
+  if (!staffForm && !['siteForm', 'itemForm', 'adminForm', 'removeForm', 'tipsForm', 'menuLinkForm', 'menuImportForm', 'themeForm', 'guestLayoutForm', 'offerSettingsForm', 'reviewSettingsForm', 'bookingSettingsForm', 'telegramSettingsForm'].includes(form.id)) return;
   event.preventDefault();
   const submit = form.querySelector('button[type="submit"], button:not([type])');
   const error = form.querySelector('.form-error');
@@ -2194,6 +2265,18 @@ async function onSubmit(event) {
   submit.disabled = true;
   error.textContent = '';
   try {
+    if (staffForm) {
+      const { id, version } = form.dataset;
+      const remove = form.id === 'tipStaffRemoveForm';
+      const { staff } = await api(base + '/tip-staff' + (id ? '/' + id : ''), {
+        method: remove ? 'DELETE' : id ? 'PUT' : 'POST', version: id ? version : undefined,
+        body: remove ? undefined : { ...data, enabled: form.elements.enabled.checked },
+      });
+      if (modal.contains(form)) modal.close();
+      replaceTipStaff(slug, staff);
+      toast(remove ? 'Сотрудник удалён' : 'Личные чаевые сохранены');
+      return;
+    }
     if (form.id === 'guestLayoutForm') {
       data.guest_order = [...form.querySelectorAll('[data-guest-block]')].map((row) => row.dataset.guestBlock);
       data.guest_block_styles = Object.fromEntries([...form.querySelectorAll('[data-guest-format]')].map((select) => [select.dataset.guestFormat, select.value]));
@@ -2302,7 +2385,12 @@ async function onSubmit(event) {
     await load();
   } catch (failure) {
     error.textContent = failure.message;
-    if (failure.status === 412 && route().slug === slug) await load();
+    if (failure.status === 412) {
+      if (staffForm) {
+        try { replaceTipStaff(slug, (await api(base + '/tip-staff')).staff); }
+        catch { /* The original form error remains visible. */ }
+      } else if (route().slug === slug) await load();
+    }
   } finally {
     submit.disabled = false;
   }

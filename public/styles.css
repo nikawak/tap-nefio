@@ -290,6 +290,8 @@ td strong { font-weight: 600; }
 .tip-metrics { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
 .tip-metrics .metric { min-height: 108px; }
 .tips-settings, .tips-settings-hint { margin-top: 24px; }
+#personalTips > .button { margin-top: 16px; }
+.tips-settings + .site-section { margin-top: 24px; }
 .form-stack { display: grid; gap: 12px; }
 .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
 .form-stack label { display: grid; gap: 4px; color: var(--ink); font-size: .88rem; font-weight: 600; }
@@ -725,6 +727,7 @@ html:has(.public-menu-bar) { scroll-padding-block-start: calc(var(--public-menu-
 .tip-venue { color: var(--venue-muted); font-size: .875rem; overflow-wrap: anywhere; }
 .tip-page-card h1 { font: 500 clamp(1.75rem, 6vw, 2.5rem)/1.12 var(--venue-heading); letter-spacing: -.025em; }
 .tip-choices, .tip-amount-form { display: grid; gap: 8px; margin-top: 4px; }
+.tip-group-heading { font-size: .875rem; font-weight: 600; color: var(--venue-muted); margin: 4px 0 0; }
 .public-button.tip-choice > span { display: grid; gap: 4px; overflow-wrap: anywhere; }
 .tip-recipient, .tip-note { font-size: .875rem; font-weight: 400; color: var(--venue-muted); overflow-wrap: anywhere; }
 .tip-provider, .tip-receipt { font-weight: 600; overflow-wrap: anywhere; }

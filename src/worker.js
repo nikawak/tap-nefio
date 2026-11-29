@@ -38,6 +38,7 @@ const linkTips = {
 };
 const checkoutMethod = 'bepaid';
 const checkoutTitle = 'Оплата картой через bePaid';
+const staffTipProviders = ['alpha', 'moneyapp', 'teacode'];
 const checkoutOrigin = 'https://checkout.bepaid.by';
 const checkoutEndpoint = checkoutOrigin + '/ctp/api/checkouts';
 const tipIntentLifetime = 900;
@@ -1069,6 +1070,49 @@ function trustedPaymentUrl(raw, domains) {
 
 const tipSettings = (db, siteId) => q(db, 'SELECT * FROM site_tip_settings WHERE site_id=?', siteId).first();
 const normalizedLinks = (stored) => JSON.parse(stored?.links || '{}');
+const tipStaff = (db, siteId) => all(db, `SELECT id, name, provider, url, enabled, version FROM site_tip_staff
+  WHERE site_id=? ORDER BY name, id`, siteId);
+
+function staffTipUrl({ provider, url }) {
+  return staffTipProviders.includes(provider) ? trustedPaymentUrl(url, linkTips[provider].domains) : null;
+}
+
+async function changeTipStaff(request, db, siteId, id) {
+  const { method } = request;
+  if ((!id && method !== 'POST') || (id && !['PUT', 'DELETE'].includes(method))) fail(405, 'Действие недоступно.');
+  if (id && !uuidPattern.test(id)) fail(404, 'Сотрудник не найден.');
+  const version = id ? expectedVersion(request) : null;
+  const changed = 'Список сотрудников уже изменился. Закройте форму и проверьте актуальные данные.';
+  if (method === 'DELETE') {
+    if (!await q(db, 'DELETE FROM site_tip_staff WHERE site_id=? AND id=? AND version=? RETURNING id', siteId, id, version).first()) {
+      fail(412, changed);
+    }
+    return json({ staff: await tipStaff(db, siteId) });
+  }
+
+  const data = await body(request, 12 * 1024);
+  const name = field(data, 'name', 90, true);
+  const provider = field(data, 'provider', 20, true);
+  const url = staffTipUrl({ provider, url: field(data, 'url', 2048, true) });
+  if (!url || url.href.length > 2048) fail(400, 'Укажите персональную HTTPS-ссылку выбранного банка.');
+  if (typeof data.enabled !== 'boolean') fail(400, 'Укажите, виден ли сотрудник гостям.');
+  const values = [name, provider, url.href, Number(data.enabled)];
+  try {
+    if (!id) {
+      await q(db, 'INSERT INTO site_tip_staff (site_id,id,name,provider,url,enabled) VALUES (?,?,?,?,?,?)',
+        siteId, newId(), ...values).run();
+      return json({ staff: await tipStaff(db, siteId) }, 201);
+    }
+    if (!await q(db, `UPDATE site_tip_staff SET name=?, provider=?, url=?, enabled=?, version=version+1
+      WHERE site_id=? AND id=? AND version=? RETURNING id`, ...values, siteId, id, version).first()) fail(412, changed);
+    return json({ staff: await tipStaff(db, siteId) });
+  } catch (error) {
+    if (String(error.message).includes('UNIQUE constraint failed: site_tip_staff.site_id, site_tip_staff.url')) {
+      fail(409, 'Эта платёжная ссылка уже указана у другого сотрудника заведения.');
+    }
+    throw error;
+  }
+}
 
 function getTipForm(stored, env) {
   return {
@@ -1221,8 +1265,11 @@ async function tipsReport(db, env, user, params) {
   const slug = params.get('site');
   const site = slug ? await allowedSite(db, user, slug) : null;
   const days = ['7', '14', '30'].includes(params.get('days')) ? Number(params.get('days')) : 7;
-  const tips = await tipSummary(db, filter, args, site?.id, todayOffset(1 - days), dayKey());
-  const settings = site && user.role === 'owner' ? getTipForm(await tipSettings(db, site.id), env) : null;
+  const [tips, settings] = await Promise.all([
+    tipSummary(db, filter, args, site?.id, todayOffset(1 - days), dayKey()),
+    site && user.role === 'owner' ? Promise.all([tipSettings(db, site.id), tipStaff(db, site.id)])
+      .then(([stored, staff]) => ({ ...getTipForm(stored, env), staff })) : null,
+  ]);
   return json({ tips, settings });
 }
 
@@ -1657,7 +1704,7 @@ async function api(request, url, env) {
     if (user.role !== 'owner') fail(403, 'Создавать сайты может владелец.');
     return json({ site: await saveSite(request, env) }, 201);
   }
-  const route = url.pathname.match(/^\/api\/sites\/([a-z0-9-]+)(?:\/(items|services|admins|tips|website|feedback|bookings|theme|guest|notifications)(?:\/([^/]+))?)?$/);
+  const route = url.pathname.match(/^\/api\/sites\/([a-z0-9-]+)(?:\/(items|services|admins|tips|tip-staff|website|feedback|bookings|theme|guest|notifications)(?:\/([^/]+))?)?$/);
   if (!route) fail(404, 'Раздел не найден.');
   const [, slug, section, key] = route;
   if (section === 'bookings' && !includeBookings) fail(404, 'Раздел не найден.');
@@ -1698,6 +1745,11 @@ async function api(request, url, env) {
     if (user.role !== 'owner') fail(403, 'Настройки чаевых доступны владельцу.');
     await saveTipSettings(env, site.id, await body(request));
     return json({ ok: true });
+  }
+  if (section === 'tip-staff') {
+    if (user.role !== 'owner') fail(403, 'Личные чаевые настраивает владелец.');
+    if (!key && method === 'GET') return json({ staff: await tipStaff(db, site.id) });
+    return changeTipStaff(request, db, site.id, key);
   }
   if (section === 'guest' && !key && method === 'PUT') {
     await saveGuestLayout(request, db, site, includeBookings);
@@ -1933,30 +1985,45 @@ async function bePaidNotification(request, env, id) {
 }
 
 async function tipsPage(request, url, env, assets, site, parts, preview, source, query, ctx) {
-  const [, section, paymentId] = parts;
+  const [, section, entryId] = parts;
   const { name, slug, theme, logo_url, logo_photo_url, type } = siteWithPhotos(site, preview);
   const publicSite = { name, slug, theme, logo_url, logo_photo_url, type };
   const data = { site: publicSite, query, draftPreview: site.status === 'draft' && preview };
+  const show = (view) => shell(assets, { ...data, ...view }, 200, {}, preview);
   const missing = () => shell(assets, null, 404, { view: 'missing' });
   if (section === 'result') {
-    if (request.method === 'POST' || !uuidPattern.test(paymentId || '')) return missing();
-    const payment = await q(env.DB, 'SELECT amount, recipient, test, paid_day FROM tip_payments WHERE site_id=? AND id=?', site.id, paymentId).first();
+    if (request.method === 'POST' || !uuidPattern.test(entryId || '')) return missing();
+    const payment = await q(env.DB, 'SELECT amount, recipient, test, paid_day FROM tip_payments WHERE site_id=? AND id=?', site.id, entryId).first();
     if (!payment) return missing();
     return shell(assets, { ...data, view: 'tip-result', receipt: {
       amount: payment.amount, recipient: payment.recipient, test: !!payment.test, paid: !!payment.paid_day,
       cancelled: url.searchParams.get('cancelled') === '1',
     } }, 200, {}, true);
   }
+  if (section === 'staff') {
+    if (request.method === 'POST' || !uuidPattern.test(entryId || '')) return missing();
+    const person = await q(env.DB, 'SELECT name, provider, url FROM site_tip_staff WHERE site_id=? AND id=? AND enabled=1', site.id, entryId).first();
+    const destination = person && staffTipUrl(person);
+    if (!destination) return missing();
+    if (preview) return show({ view: 'tip-preview', chosen: { label: linkTips[person.provider].label, recipient: person.name } });
+    if (request.method === 'GET') await trackAnalytics(ctx, recordTipOpen(env.DB, site.id, person.provider, source));
+    return redirect(destination.href);
+  }
   const settings = await tipSettings(env.DB, site.id);
   const methods = activeTips(settings, env);
+  if (!section && request.method !== 'POST') {
+    const staff = await all(env.DB, `SELECT id, name, provider, url FROM site_tip_staff WHERE site_id=? AND enabled=1
+      ORDER BY name, id`, site.id);
+    const recipients = staff.filter(staffTipUrl).map(({ id, name }) => ({ id, name }));
+    if (recipients.length || methods.length > 1) return show({ view: 'tip-options', methods, recipients });
+  }
   if (!methods.length) return missing();
   const method = section || (methods.length === 1 ? methods[0].id : '');
-  if (!method && request.method !== 'POST') return shell(assets, { ...data, view: 'tip-options', methods });
   const chosen = methods.find((option) => option.id === method);
   if (!chosen) return missing();
   if (method !== checkoutMethod) {
     if (request.method === 'POST') return missing();
-    if (preview) return shell(assets, { ...data, view: 'tip-preview', chosen });
+    if (preview) return show({ view: 'tip-preview', chosen });
     if (request.method === 'GET') await trackAnalytics(ctx, recordTipOpen(env.DB, site.id, method, source));
     return redirect(normalizedLinks(settings)[method].url);
   }
@@ -1971,7 +2038,7 @@ async function tipsPage(request, url, env, assets, site, parts, preview, source,
   }
   const intent = preview ? '' : await protectTipValue(env, site.id + ':intent:' + url.origin,
     JSON.stringify({ id: newId(), expires: nowSeconds() + tipIntentLifetime, version: await tipVersion(settings) }));
-  return shell(assets, { ...data, view: 'tip-amount', chosen, intent });
+  return show({ view: 'tip-amount', chosen, intent });
 }
 
 async function publicPage(request, url, env, assets, ctx) {
@@ -1999,7 +2066,7 @@ async function publicPage(request, url, env, assets, ctx) {
   const query = next.size ? '?' + next : '';
   if (isAlias) return redirect('/' + site.slug + query);
   if (tipRoute) {
-    if (tipRoute[2] !== 'result' && tipRoute[3]) return missing();
+    if (tipRoute[3] && !['result', 'staff'].includes(tipRoute[2])) return missing();
     return tipsPage(request, url, env, assets, site, tipRoute.slice(1), !!previewAllowed, source, query, ctx);
   }
   if (section?.startsWith('go/')) {
@@ -2030,8 +2097,11 @@ async function publicPage(request, url, env, assets, ctx) {
       site.id)
     : [];
   const tips = catalog ? [] : activeTips(await tipSettings(db, site.id), env);
+  const hasPersonalTips = !catalog && !tips.length && !!(await q(db,
+    'SELECT 1 FROM site_tip_staff WHERE site_id=? AND enabled=1 LIMIT 1', site.id).first());
   const response = shell(assets, { view: catalog ? 'catalog' : 'public', site: publicSite,
     items: items.map((item) => itemWithPhoto(item, !!previewAllowed)), tips,
+    ...(hasPersonalTips && { hasPersonalTips }),
     ...(catalog && catalogLinks.length > 0 && { catalogLinks }),
     ...(!catalog && site.show_menu && externalCatalogRedirect && { externalCatalogRedirect }),
     reviewProviders: catalog ? [] : reviewProviders(site), query, draftPreview: site.status === 'draft',
