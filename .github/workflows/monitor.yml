@@ -1,55 +1,44 @@
-name: Monitor Tap
-
-on:
-  schedule:
-    - cron: '13,43 * * * *'
-  workflow_dispatch:
-
+name: Read-only public route diagnostics
+on: [workflow_dispatch]
 permissions: {}
-
 jobs:
-  storefront:
+  public-routes:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Check the public venue page over HTTPS
+      - name: Check public pages, session API, and script assets
         run: |
-          set -euo pipefail
-          page=$(mktemp)
-          trap 'rm -f "$page"' EXIT
-          curl --silent --show-error --fail --connect-timeout 5 --max-time 10 \
-            --retry 2 --retry-all-errors --retry-max-time 35 \
-            --output "$page" 'https://nefio.site/coffe1'
-          python - "$page" <<'PY'
-          from html.parser import HTMLParser
-          import json
-          import sys
+          python - <<'PY'
+          import concurrent.futures, json, re, urllib.request, urllib.error
 
-          class PageData(HTMLParser):
-              active = False
-              data = ''
+          host = 'https://nefio.site'
+          checks = [
+              ('/', 'id="page-data"'),
+              ('/admin', 'id="page-data"'),
+              ('/admin/tips', 'id="page-data"'),
+              ('/about', 'id="support"'),
+              ('/calculator', 'id="telegram-order"'),
+              ('/coffe1', '"view":"public"'),
+              ('/coffe1/catalog', '"view":"catalog"'),
+              ('/api/session', '"selfHosted":true'),
+          ]
 
-              def handle_starttag(self, tag, attrs):
-                  if tag == 'script' and dict(attrs).get('id') == 'page-data':
-                      self.active = True
+          def check(entry):
+              path, marker = entry
+              try:
+                  with urllib.request.urlopen(host + path, timeout=10) as response:
+                      body = response.read(750000).decode('utf-8')
+                      ok = response.status == 200 and marker in body
+                      assets = ' '.join(re.findall(r'(?:src|href)="(/assets/(?:app|calculator|about)\.(?:js|css)\?v=[a-f0-9]+)"', body))
+                      return path, f'HTTP {response.status}, expected page: {ok}', ok, assets
+              except (OSError, ValueError) as error:
+                  return path, str(error), False, ''
 
-              def handle_data(self, data):
-                  if self.active:
-                      self.data += data
-
-              def handle_endtag(self, tag):
-                  if tag == 'script':
-                      self.active = False
-
-          parser = PageData()
-          with open(sys.argv[1], encoding='utf-8') as page:
-              parser.feed(page.read())
-          try:
-              model = json.loads(parser.data)
-              ready = model['view'] == 'public' and model['site']['slug'] == 'coffe1'
-          except (TypeError, ValueError, KeyError):
-              ready = False
-          if not ready:
-              raise SystemExit('The published demo did not return its expected page data.')
-          print('Public demo is ready.')
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              results = list(pool.map(check, checks))
+              assets = sorted({asset for _, _, _, paths in results for asset in paths.split()})
+              results.extend(pool.map(check, [(asset, '') for asset in assets]))
+          for path, detail, _, _ in results:
+              print(path + ' ' + detail)
+          raise SystemExit(0 if all(ok for _, _, ok, _ in results) else 1)
           PY
