@@ -10,7 +10,6 @@ import { createApp } from '../src/worker.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const origin = 'https://tap.example.test';
-const serviceMigration = '0016_service_catalog';
 
 function client(db, role = 'manager') {
   const env = { DB: databaseBinding(db), DEMO_MODE: true };
@@ -24,65 +23,90 @@ function client(db, role = 'manager') {
 
 const model = async (response) => JSON.parse((await response.text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
 
-test('menu and services have independent rows, settings and order versions', async (t) => {
+test('the unified catalog has one item list, label, import and set of settings', async (t) => {
   const db = openDatabase(':memory:');
   t.after(() => db.close());
   seedDemo(db);
   const request = client(db);
   const base = '/api/sites/moka-coffee';
-  const readCatalog = async (kind) => (await request(base + (kind === 'services' ? '?catalog=services' : ''))).json();
-  const initial = await readCatalog('menu');
+  const readCatalog = async () => (await request(base)).json();
+  const initial = await readCatalog();
   const batch = JSON.parse(read('public/service-template.json'));
-  assert.equal(initial.site.show_services, 0);
-  assert.deepEqual((await readCatalog('services')).items, []);
+  assert.equal(initial.site.catalog_label, 'menu');
   assert.equal((await request('/api/sites/basilico/services/import', 'POST', batch)).status, 404);
   assert.equal((await request(base + '/services/import', 'POST', batch)).status, 201);
   assert.deepEqual(await (await request(base + '/services/import', 'POST', batch)).json(), { added: 0, skipped: 1 });
-  assert.equal((await readCatalog('menu')).menuOrderVersion, initial.menuOrderVersion);
-  assert.deepEqual(await (await request(base + '/items/import', 'POST', batch)).json(), { added: 1, skipped: 0 });
-  assert.equal((await request(base + '/services', 'POST', { name: 'Маникюр', category: 'Ногти', price: 3500, available: true })).status, 201);
-  const services = await readCatalog('services');
-  const menu = await readCatalog('menu');
-  const [first, second] = services.items;
-  assert.ok(!menu.items.some((item) => item.id === first.id));
-  assert.equal((await request(base + '/items/' + first.id, 'DELETE', undefined, first.edit_version)).status, 412);
-  assert.equal((await request(base + '/services/order', 'PUT', { id: first.id, target: menu.items[0].id }, services.menuOrderVersion)).status, 412);
-  assert.equal((await request(base + '/services/order', 'PUT', { id: second.id, target: first.id }, services.menuOrderVersion)).status, 200);
-  assert.deepEqual((await readCatalog('services')).items.map((item) => item.id), [second.id, first.id]);
-  assert.equal((await readCatalog('menu')).menuOrderVersion, menu.menuOrderVersion);
-
-  assert.equal((await request(base + '/services/link', 'PUT', { services_url: '', show_services: true, previous_url: '', previous_show_services: false })).status, 200);
+  assert.deepEqual(await (await request(base + '/items/import', 'POST', batch)).json(), { added: 0, skipped: 1 });
+  const unified = await readCatalog();
+  assert.equal(unified.items.length, initial.items.length + 1);
+  assert.deepEqual((await (await request(base + '?catalog=services')).json()).items, unified.items);
+  const setup = { menu_url: '', show_menu: true, previous_url: '', previous_show_menu: false, previous_catalog_label: 'menu' };
+  assert.equal((await request(base + '/items/link', 'PUT', { ...setup, catalog_label: 'other' })).status, 400);
+  assert.equal((await request(base + '/items/link', 'PUT', { ...setup, catalog_label: 'services' })).status, 200);
+  assert.equal((await request(base + '/items/link', 'PUT', { ...setup, catalog_label: 'menu' })).status, 412);
   const home = await model(await request('/moka-coffee'));
-  assert.equal(home.site.show_services, 1);
-  assert.equal(home.site.show_menu, initial.site.show_menu);
-  assert.equal((await model(await request('/moka-coffee/services'))).view, 'services');
-  assert.deepEqual((await model(await request('/moka-coffee/services'))).items.map((item) => item.id), [second.id, first.id]);
-  assert.ok(!(await model(await request('/moka-coffee/menu'))).items.some((item) => item.id === first.id));
+  assert.equal(home.site.catalog_label, 'services');
+  assert.equal(home.site.show_menu, 1);
+  assert.equal((await model(await request('/moka-coffee/catalog'))).view, 'catalog');
+  for (const path of ['services', 'menu']) {
+    assert.equal((await request('/moka-coffee/' + path + '?nfc=moka-demo')).headers.get('Location'), '/moka-coffee/catalog?nfc=moka-demo');
+  }
   const external = 'https://catalog.example.test/services';
   assert.equal((await request(base + '/services/link', 'PUT', { services_url: external, previous_url: '', previous_show_services: true })).status, 200);
   assert.equal((await request('/moka-coffee/services')).headers.get('Location'), external);
-  assert.equal((await request('/moka-coffee/menu')).status, 200);
+  assert.equal((await request('/moka-coffee/catalog')).headers.get('Location'), external);
 });
 
-test('existing salon positions and public menu links are carried into services', async (t) => {
+test('guest tile choices can be saved independently of order and social display', async (t) => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.close());
+  seedDemo(db);
+  const request = client(db);
+  const base = '/api/sites/moka-coffee';
+  const { site } = await (await request(base)).json();
+  const save = (data, version = site.guest_version) => request(base + '/guest', 'PUT', data, version);
+  assert.equal((await save({ guest_block_styles: { vk: 'tile' } })).status, 400);
+  assert.equal((await save({ guest_block_styles: { wifi: 'wide' } })).status, 400);
+  assert.equal((await save({ guest_block_styles: { menu: 'row', wifi: 'tile' } })).status, 200);
+  assert.equal((await save({ guest_block_styles: { tips: 'row' } })).status, 409);
+  assert.equal((await save({ guest_block_styles: { feedback: 'tile' }, guest_social_style: 'buttons' }, site.guest_version + 1)).status, 200);
+  const home = await model(await request('/moka-coffee'));
+  assert.deepEqual(home.site.guest_block_styles, { menu: 'row', wifi: 'tile', feedback: 'tile' });
+  assert.deepEqual(home.site.guest_order, site.guest_order);
+  assert.equal(home.site.guest_social_style, 'buttons');
+});
+
+test('merging existing catalogs preserves data, saved order, external links and NFC aliases', async (t) => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const migrations = JSON.parse(read('drizzle/meta/_journal.json')).entries;
-  const index = migrations.findIndex(({ tag }) => tag === serviceMigration);
+  const index = migrations.findIndex(({ tag }) => tag === '0023_catalog_settings');
   assert.ok(index > 0);
   for (const { tag } of migrations.slice(0, index)) db.exec(read('drizzle/' + tag + '.sql'));
   seedDemo(db);
-  db.prepare("UPDATE sites SET status='live', show_menu=1, guest_order='[\"menu\",\"wifi\"]' WHERE id='forma'").run();
-  db.exec(read('drizzle/' + serviceMigration + '.sql'));
+  db.exec(`UPDATE sites SET status='live', show_services=1, legacy_services=1, guest_order='["services","wifi"]' WHERE id='forma';
+    UPDATE items SET catalog='services' WHERE site_id='forma';
+    UPDATE sites SET show_menu=1, show_services=1, guest_order='["wifi","menu","offer","services","telegram"]',
+      menu_url='https://menu.example.test/list', services_url='https://services.example.test/list' WHERE id='moka';
+    INSERT INTO items (id, site_id, catalog, name, category, price, available, created_at, sort_order, photo_key)
+      VALUES ('other-item', 'moka', 'services', 'Услуга с фото', 'Уход', 2500, 0, '2026-11-01', 1, 'c297d66a-d0c7-4f7b-92f0-b887ac8d504d.png');`);
+  for (const { tag } of migrations.slice(index)) db.exec(read('drizzle/' + tag + '.sql'));
   const request = client(db, 'owner');
-  const { site, items } = await (await request('/api/sites/forma-studio?catalog=services')).json();
-  assert.equal(site.show_menu, 0);
-  assert.equal(site.show_services, 1);
-  assert.equal(site.guest_order.find((block) => block !== 'offer'), 'services');
+  const { site, items } = await (await request('/api/sites/forma-studio')).json();
+  assert.equal(site.show_menu, 1);
+  assert.equal(site.catalog_label, 'services');
+  assert.equal(site.guest_order.find((block) => block !== 'offer'), 'menu');
   assert.deepEqual(items.map(({ name }) => name), ['Стрижка и укладка']);
-  assert.equal((await request('/forma-studio/menu?nfc=forma-demo')).headers.get('Location'), '/forma-studio/services?nfc=forma-demo');
-  assert.equal((await model(await request('/forma-studio/services?nfc=forma-demo'))).query, '?nfc=forma-demo');
-  assert.equal((await (await request('/api/sites/forma-studio')).json()).items.length, 0);
+  assert.equal((await request('/forma-studio/menu?nfc=forma-demo')).headers.get('Location'), '/forma-studio/catalog?nfc=forma-demo');
+  assert.equal((await model(await request('/forma-studio/catalog?nfc=forma-demo'))).query, '?nfc=forma-demo');
+  const merged = await (await request('/api/sites/moka-coffee')).json();
+  assert.deepEqual(merged.site.guest_order.slice(0, 4), ['wifi', 'menu', 'offer', 'telegram']);
+  assert.equal(merged.items.at(-1).name, 'Услуга с фото');
+  assert.equal(merged.items.at(-1).price, 2500);
+  assert.match(merged.items.at(-1).photo_url, /c297d66a-d0c7-4f7b-92f0-b887ac8d504d/);
+  const publicPage = await model(await request('/moka-coffee/catalog'));
+  assert.deepEqual(publicPage.catalogLinks, ['https://menu.example.test/list', 'https://services.example.test/list']);
+  assert.ok(!publicPage.items.some(({ id }) => id === 'other-item'));
 });
 
 test('the barbershop demo ships with a published service catalog next to the existing coffee demo', async (t) => {
@@ -95,20 +119,21 @@ test('the barbershop demo ships with a published service catalog next to the exi
   const migration = read('drizzle/0017_barbershop_demo.sql');
   db.exec(migration);
 
+  db.exec(read('drizzle/0022_venue_demos.sql'));
+  db.exec(read('drizzle/0024_merge_catalogs.sql'));
   const home = await model(await request('/barbershop'));
   assert.equal(home.site.name, 'Контур');
-  assert.equal(home.site.show_services, 1);
+  assert.equal(home.site.catalog_label, 'services');
   assert.equal(home.site.show_hours, 1);
-  assert.equal(home.site.show_menu, 0);
-  const services = await model(await request('/barbershop/services'));
-  assert.equal(services.view, 'services');
+  assert.equal(home.site.show_menu, 1);
+  const services = await model(await request('/barbershop/catalog'));
+  assert.equal(services.view, 'catalog');
   assert.equal(services.items.length, 12);
   assert.deepEqual([...new Set(services.items.map(({ category }) => category))], ['Стрижки', 'Борода', 'Комплексы', 'Уход']);
   assert.equal(services.site.currency, 'BYN');
   assert.equal((await request(new URL(home.site.cover_url).pathname)).headers.get('Content-Type'), 'image/jpeg');
   assert.equal((await model(await request('/coffe1'))).site.name, 'Кофе 01');
 
-  db.exec(read('drizzle/0022_venue_demos.sql'));
   const kontur = await model(await request('/barbershop'));
   assert.equal(kontur.site.wifi_name, 'KONTUR_GUEST');
   assert.equal(kontur.site.show_reviews, 1);
@@ -118,12 +143,12 @@ test('the barbershop demo ships with a published service catalog next to the exi
     assert.equal(site.theme, theme);
     assert.equal((await request(new URL(site.logo_url).pathname)).headers.get('Content-Type'), 'image/png');
     assert.equal((await request(new URL(site.cover_url).pathname)).headers.get('Content-Type'), 'image/jpeg');
-    assert.equal((await model(await request('/' + slug + '/services'))).items.length, count);
+    assert.equal((await model(await request('/' + slug + '/catalog'))).items.length, count);
   }
 
   db.prepare('UPDATE items SET price=? WHERE id=?').run(5200, services.items[0].id);
   db.exec(migration);
-  const updated = await model(await request('/barbershop/services'));
+  const updated = await model(await request('/barbershop/catalog'));
   assert.equal(updated.items.length, 12);
   assert.equal(updated.items[0].price, 5200);
 });
@@ -141,7 +166,7 @@ test('guest contacts and appointment links appear independently and older editor
   const created = await request('/api/sites', 'POST', { ...fields, slug: 'demo-contacts' });
   assert.equal(created.status, 201);
   const home = await model(await request('/demo-contacts'));
-  const services = await model(await request('/demo-contacts/services'));
+  const services = await model(await request('/demo-contacts/catalog'));
   const app = { innerHTML: '', querySelector: () => null, addEventListener() {} };
   const elements = { '#app': app, '#modal': { addEventListener() {} }, '#page-data': { textContent: '{}' } };
   const landing = runInNewContext(read('public/app.js').replace(/\bstart\(\);\s*$/, '') + '\nlanding', {

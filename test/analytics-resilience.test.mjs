@@ -59,7 +59,7 @@ test('guest pages and redirects survive an analytics write failure', async (t) =
   const tasks = [];
   const ctx = { waitUntil: (task) => tasks.push(task) };
   assert.equal((await request('/moka-coffee?nfc=moka-demo', { ctx })).status, 200);
-  const menu = await request('/moka-coffee/menu?nfc=moka-demo', { ctx });
+  const menu = await request('/moka-coffee/catalog?nfc=moka-demo', { ctx });
   assert.equal(menu.status, 200);
   assert.match(await menu.text(), /Капучино/);
   assert.match((await request('/moka-coffee/go/maps', { ctx })).headers.get('location'), /google\.com\/maps/);
@@ -73,7 +73,7 @@ test('a delayed counter is registered without holding up the menu', { timeout: 2
   const { db, request } = fixture(t, { onCounter: () => delayed.promise });
   db.exec("DELETE FROM events WHERE site_id='moka' AND kind='menu'");
   const tasks = [];
-  const result = await request('/moka-coffee/menu?nfc=moka-demo', { ctx: { waitUntil: (task) => tasks.push(task) } });
+  const result = await request('/moka-coffee/catalog?nfc=moka-demo', { ctx: { waitUntil: (task) => tasks.push(task) } });
   assert.equal(result.status, 200);
   const count = () => db.prepare("SELECT COUNT(*) AS count FROM events WHERE site_id='moka' AND kind='menu' AND source='nfc'").get().count;
   assert.equal(tasks.length, 1);
@@ -160,7 +160,7 @@ test('reports in the main navigation stay separate from the assigned mini-site e
   await load();
   assert.equal(location.pathname, '/admin/sites/moka-coffee');
   assert.match(app.innerHTML, /Капучино/);
-  assert.match(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/services"/);
+  assert.match(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/catalog"/);
   assert.doesNotMatch(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/access"/);
   assert.doesNotMatch(app.innerHTML, /href="\/admin\/sites\/moka-coffee\/(feedback|bookings|tips|analytics)"/);
   assert.doesNotMatch(app.innerHTML, /href="\/admin\/bookings"|data-booking-indicator/);

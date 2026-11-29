@@ -61,6 +61,7 @@ try {
   }
   // Restored bookings are not new requests.
   db.exec('DELETE FROM booking_email_notifications');
+  db.exec(readFileSync(new URL('../drizzle/0024_merge_catalogs.sql', import.meta.url), 'utf8'));
   if (db.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error('Database integrity check failed.');
   db.exec('COMMIT');
 } catch (error) {

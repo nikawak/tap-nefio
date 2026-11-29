@@ -8,11 +8,9 @@ const actionColumns = { maps: 'maps_url', telegram: 'telegram_url', instagram: '
 const contactColumns = Object.values(actionColumns);
 const reviewColumns = { yandex: 'yandex_review_url', google: 'google_review_url' };
 const guestContacts = ['address', 'phone', 'directions'];
-const guestBlocks = ['offer', 'hours', 'wifi', 'menu', 'services', 'appointment', 'booking', ...guestContacts, 'feedback', 'website', 'tips', 'telegram', 'instagram', 'vk'];
-const catalogs = {
-  menu: { kind: 'menu', url: 'menu_url', visible: 'show_menu', version: 'menu_order_version', linkLabel: 'внешнее меню' },
-  services: { kind: 'services', url: 'services_url', visible: 'show_services', version: 'services_order_version', linkLabel: 'внешний список услуг' },
-};
+const styleableGuestBlocks = ['offer', 'hours', 'wifi', 'menu', 'appointment', 'booking', ...guestContacts, 'feedback', 'website', 'tips'];
+const guestBlocks = [...styleableGuestBlocks, 'telegram', 'instagram', 'vk'];
+const menuCatalog = { kind: 'menu', version: 'menu_order_version' };
 const bookingTransitions = { confirmed: 'pending', declined: 'pending', cancelled: 'confirmed' };
 const bookingClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const currencies = ['BYN', 'RUB', 'KZT', 'USD', 'EUR'];
@@ -651,13 +649,18 @@ function itemWithPhoto({ photo_key: key, ...item }, preview = false) {
   return { ...item, photo_url: photoUrl(photoPrefix, key, preview) };
 }
 
-function expandGuestContacts(order) {
-  return order.flatMap((key) => key === 'contacts' ? guestContacts.filter((contact) => !order.includes(contact)) : [key]);
+function normalizeGuestOrder(order) {
+  return order.flatMap((key) => {
+    if (key === 'contacts') return guestContacts.filter((contact) => !order.includes(contact));
+    if (key === 'services') return order.includes('menu') ? [] : ['menu'];
+    return [key];
+  });
 }
 
-function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_order_version, legacy_services, hidden_links, ...site }, preview = false, includeBookings = true) {
+function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_order_version, legacy_services, show_services, services_url,
+  hidden_links, guest_block_styles, ...site }, preview = false, includeBookings = true) {
   if (site.guest_order !== undefined) {
-    const order = expandGuestContacts(JSON.parse(site.guest_order)).filter((key) => guestBlocks.includes(key));
+    const order = normalizeGuestOrder(JSON.parse(site.guest_order)).filter((key) => guestBlocks.includes(key));
     if (!order.includes('offer')) order.unshift('offer');
     site.guest_order = [...new Set([...order, ...guestBlocks])];
   }
@@ -665,7 +668,8 @@ function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_orde
     delete site.show_booking;
     if (site.guest_order) site.guest_order = site.guest_order.filter((key) => key !== 'booking');
   }
-  return { ...site, hidden_links: JSON.parse(hidden_links ?? '[]'), logo_photo_url: photoUrl(sitePhotoPrefix, logo_key, preview),
+  return { ...site, catalog_label: site.catalog_label ?? 'menu', guest_block_styles: JSON.parse(guest_block_styles ?? '{}'),
+    hidden_links: JSON.parse(hidden_links ?? '[]'), logo_photo_url: photoUrl(sitePhotoPrefix, logo_key, preview),
     cover_photo_url: photoUrl(sitePhotoPrefix, cover_key, preview) };
 }
 
@@ -770,18 +774,28 @@ function httpsLink(value) {
   return null;
 }
 
-async function saveCatalogLink(request, url, db, site, catalog) {
+async function saveCatalogLink(request, url, db, site, legacyServices) {
   const data = await body(request);
-  const value = field(data, catalog.url, 2048);
-  const destination = httpsLink(value);
-  if (value && (!destination || destination.origin === url.origin)) {
-    fail(400, `Введите полную HTTPS-ссылку на ${catalog.linkLabel}.`);
+  const link = (key) => {
+    const value = field(data, key, 2048);
+    const destination = httpsLink(value);
+    if (value && (!destination || destination.origin === url.origin)) fail(400, 'Введите полную HTTPS-ссылку на внешний каталог.');
+    return destination?.href ?? '';
+  };
+  const visibleKey = legacyServices ? 'show_services' : 'show_menu';
+  const target = link(legacyServices ? 'services_url' : 'menu_url');
+  const extra = data.catalog_extra_url === undefined ? null : link('catalog_extra_url');
+  const { catalog_label: label, previous_catalog_label: previousLabel } = data;
+  if ([label, previousLabel].some((value) => value !== undefined && !['menu', 'services'].includes(value))) {
+    fail(400, 'Выберите название «Меню» или «Услуги».');
   }
-  const visible = optionalFlag(data, catalog.visible);
-  const previous = optionalFlag(data, 'previous_' + catalog.visible);
-  if (!await q(db, `UPDATE sites SET ${catalog.url}=?, ${catalog.visible}=COALESCE(?, ${catalog.visible})
-    WHERE id=? AND ${catalog.url}=? AND ${catalog.visible}=COALESCE(?, ${catalog.visible}) RETURNING id`,
-    destination?.href ?? '', visible, site.id, field(data, 'previous_url', 2048), previous).first()) {
+  const previousExtra = data.previous_extra_url === undefined ? null : field(data, 'previous_extra_url', 2048);
+  if (!await q(db, `UPDATE sites SET menu_url=?, show_menu=COALESCE(?, show_menu), catalog_label=COALESCE(?, catalog_label),
+    catalog_extra_url=COALESCE(?, catalog_extra_url)
+    WHERE id=? AND menu_url=? AND show_menu=COALESCE(?, show_menu)
+      AND COALESCE(catalog_label, 'menu')=COALESCE(?, catalog_label, 'menu')
+      AND catalog_extra_url=COALESCE(?, catalog_extra_url) RETURNING id`, target, optionalFlag(data, visibleKey), label ?? null,
+    extra, site.id, field(data, 'previous_url', 2048), optionalFlag(data, 'previous_' + visibleKey), previousLabel ?? null, previousExtra).first()) {
     fail(412, 'Настройки уже изменились. Откройте их заново.');
   }
 }
@@ -801,7 +815,7 @@ async function saveWebsiteButton(request, db, site) {
   }
 }
 
-async function importCatalog(request, db, site, { kind }) {
+async function importCatalog(request, db, site) {
   const { currency, items } = await body(request, 512 * 1024);
   if (currency !== undefined && currency !== site.currency) fail(400, 'Валюта в файле должна совпадать с валютой мини-сайта: ' + site.currency + '.');
   if (!Array.isArray(items) || items.length < 1 || items.length > 500) {
@@ -822,13 +836,17 @@ async function importCatalog(request, db, site, { kind }) {
     }
   });
   const original = site.legacy_services ? 'services' : 'menu';
-  const batch = await digest(site.id + '\0' + (kind === original ? '' : kind + '\0') + JSON.stringify(fields));
+  const prefix = site.id + '\0';
+  const contents = JSON.stringify(fields);
+  const [batch, oldBatch] = await Promise.all([digest(prefix + contents),
+    digest(prefix + (original === 'menu' ? 'services' : 'menu') + '\0' + contents)]);
   const start = Date.now();
-  const rows = fields.map((row, index) => [batch + '-' + index, ...row, new Date(start + index).toISOString()]);
+  const rows = fields.map((row, index) => [batch + '-' + index, ...row, new Date(start + index).toISOString(), oldBatch + '-' + index]);
   const added = await all(db, `INSERT INTO items (site_id, catalog, id, name, category, description, price, available, created_at)
-    SELECT ?, ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'),
+    SELECT ?, 'menu', json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'),
       json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]')
-    FROM json_each(?) WHERE 1 ON CONFLICT(id) DO NOTHING RETURNING id`, site.id, kind, JSON.stringify(rows));
+    FROM json_each(?) WHERE NOT EXISTS (SELECT 1 FROM items WHERE id=json_extract(value, '$[7]'))
+    ON CONFLICT(id) DO NOTHING RETURNING id`, site.id, JSON.stringify(rows));
   return { added: added.length, skipped: rows.length - added.length };
 }
 
@@ -951,7 +969,7 @@ async function publishMenuDraft(request, env, site) {
     throw error;
   }
   await Promise.all(previousPhotos.map(({ photo_key }) => removePhotoIfUnused(env, photo_key)));
-  return catalogSnapshot(db, site.id, catalogs.menu);
+  return catalogSnapshot(db, site.id, menuCatalog);
 }
 
 async function tipCryptography(env) {
@@ -1187,12 +1205,17 @@ async function saveGuestLayout(request, db, site, includeBookings) {
   if (socialStyle !== undefined && socialStyle !== 'icons' && socialStyle !== 'buttons') {
     fail(400, 'Выберите, как показывать соцсети.');
   }
+  const styles = data.guest_block_styles;
+  if (styles !== undefined && (!styles || typeof styles !== 'object' || Array.isArray(styles) ||
+    Object.entries(styles).some(([key, style]) => !styleableGuestBlocks.includes(key) || !['row', 'tile'].includes(style)))) {
+    fail(400, 'Проверьте формат гостевых элементов.');
+  }
   const order = Array.isArray(data.guest_order)
-    ? expandGuestContacts(data.guest_order).filter((key) => key !== 'maps' && (includeBookings || key !== 'booking'))
+    ? normalizeGuestOrder(data.guest_order).filter((key) => key !== 'maps' && (includeBookings || key !== 'booking'))
     : data.guest_order;
   if (Array.isArray(order) && order.length < guestBlocks.length) {
     const missing = guestBlocks.filter((key) => !order.includes(key));
-    if (missing.every((key) => ['offer', 'booking', 'services', 'appointment', ...guestContacts].includes(key))) {
+    if (missing.every((key) => ['offer', 'booking', 'appointment', ...guestContacts].includes(key))) {
       // Merge newer buttons into the order sent by older clients.
       siteWithPhotos(site).guest_order.forEach((key, index) => {
         if (missing.includes(key)) order.splice(index, 0, key);
@@ -1212,15 +1235,16 @@ async function saveGuestLayout(request, db, site, includeBookings) {
     if (!url) fail(400, 'Укажите полную HTTPS-ссылку для отзывов.');
     return url.href;
   });
-  if (order === undefined && socialStyle === undefined && enabled === null && maps === null && links.every((link) => link === null)) {
+  if (order === undefined && socialStyle === undefined && styles === undefined && enabled === null && maps === null && links.every((link) => link === null)) {
     fail(400, 'Укажите настройки гостевой страницы.');
   }
   if (!await q(db, `UPDATE sites SET guest_order=COALESCE(?, guest_order), show_reviews=COALESCE(?, show_reviews),
-    guest_social_style=COALESCE(?, guest_social_style),
+    guest_social_style=COALESCE(?, guest_social_style), guest_block_styles=COALESCE(?, guest_block_styles),
     yandex_review_url=COALESCE(?, yandex_review_url), google_review_url=COALESCE(?, google_review_url),
     maps_url=COALESCE(?, maps_url), show_maps=COALESCE(?, show_maps),
     guest_version=guest_version+1 WHERE id=? AND guest_version=? RETURNING id`,
-    order === undefined ? null : JSON.stringify(order), enabled, socialStyle ?? null, ...links, maps,
+    order === undefined ? null : JSON.stringify(order), enabled, socialStyle ?? null,
+    styles === undefined ? null : JSON.stringify({ ...JSON.parse(site.guest_block_styles), ...styles }), ...links, maps,
     maps === null ? null : Number(!!maps), site.id, version).first()) {
     fail(409, 'Настройки гостевой страницы уже изменились. Обновите страницу и повторите действие.');
   }
@@ -1572,8 +1596,7 @@ async function api(request, url, env) {
   }
   if (!section && method === 'GET') {
     // Read the position list and its order version from the same snapshot.
-    const catalog = url.searchParams.get('catalog') === 'services' ? catalogs.services : catalogs.menu;
-    const snapshot = await catalogSnapshot(db, site.id, catalog);
+    const snapshot = await catalogSnapshot(db, site.id, menuCatalog);
     const admins = user.role === 'owner' ? await all(db, 'SELECT a.email, p.first_name, p.last_name, p.phone, p.telegram_username ' +
       'FROM site_admins a LEFT JOIN admin_profiles p ON p.email=a.email WHERE a.site_id=? ORDER BY p.first_name, p.last_name, a.email', site.id) : [];
     const tips = user.role === 'owner' ? getTipForm(await tipSettings(db, site.id), env) : null;
@@ -1631,13 +1654,13 @@ async function api(request, url, env) {
     return json({ site: await saveSite(request, env, site) });
   }
   if (section === 'items' || section === 'services') {
-    const catalog = section === 'items' ? catalogs.menu : catalogs.services;
-    if (section === 'items' && key === 'draft' && method === 'PUT') return json(await publishMenuDraft(request, env, site));
+    const catalog = menuCatalog;
+    if (key === 'draft' && method === 'PUT') return json(await publishMenuDraft(request, env, site));
     if (key === 'link' && method === 'PUT') {
-      await saveCatalogLink(request, url, db, site, catalog);
+      await saveCatalogLink(request, url, db, site, section === 'services');
       return json({ ok: true });
     }
-    if (key === 'import' && method === 'POST') return json(await importCatalog(request, db, site, catalog), 201);
+    if (key === 'import' && method === 'POST') return json(await importCatalog(request, db, site), 201);
     if (key === 'order' && method === 'PUT') {
       await moveItem(request, db, site.id, catalog);
       return json({ ok: true });
@@ -1658,7 +1681,7 @@ async function api(request, url, env) {
       await editItem(request, env, site, key, catalog);
       return json({ ok: true });
     }
-    if (section === 'items' && key && method === 'PATCH') {
+    if (key && method === 'PATCH') {
       const version = expectedVersion(request);
       const { available } = await body(request, 1024);
       if (typeof available !== 'boolean') fail(400, 'Укажите, показывать ли позицию гостям.');
@@ -1878,7 +1901,7 @@ async function publicPage(request, url, env, assets, ctx) {
   const alias = url.pathname.match(nfcPath);
   const isAlias = !!alias || url.pathname === '/';
   const tipRoute = url.pathname.match(/^\/([a-z0-9-]+)\/tips(?:\/(result|[a-z-]+)(?:\/([0-9a-f-]+))?)?\/?$/);
-  const route = isAlias || tipRoute ? null : url.pathname.match(/^\/([a-z0-9-]+)(?:\/(menu|services|go\/([a-z]+)))?\/?$/);
+  const route = isAlias || tipRoute ? null : url.pathname.match(/^\/([a-z0-9-]+)(?:\/(catalog|menu|services|go\/([a-z]+)))?\/?$/);
   const slug = alias?.[1] || route?.[1] || tipRoute?.[1];
   const [, , section, action] = route || [];
   const token = alias?.[2] || url.searchParams.get('nfc');
@@ -1912,16 +1935,15 @@ async function publicPage(request, url, env, assets, ctx) {
     if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, review ? 'maps' : action, source));
     return redirect(destination);
   }
-  if (section === 'menu' && site.legacy_services && !site.show_menu && !site.menu_url &&
-      !await q(db, "SELECT 1 FROM items WHERE site_id=? AND catalog='menu' LIMIT 1", site.id).first()) {
-    return redirect('/' + site.slug + '/services' + query);
-  }
-  const catalog = Object.hasOwn(catalogs, section) ? catalogs[section] : null;
-  const external = catalog && site[catalog.url];
-  if (external && new URL(external).origin !== url.origin) {
+  const catalog = ['catalog', 'menu', 'services'].includes(section);
+  const primary = catalog && httpsLink(site.menu_url);
+  const extra = catalog && httpsLink(site.catalog_extra_url);
+  const catalogLinks = catalog ? [...new Set([primary, extra].filter((link) => link && link.origin !== url.origin).map((link) => link.href))] : [];
+  if (primary && catalogLinks.length === 1 && primary.href === catalogLinks[0]) {
     if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, 'menu', source));
-    return redirect(external);
+    return redirect(primary.href);
   }
+  if (catalog && section !== 'catalog') return redirect('/' + site.slug + '/catalog' + query);
   const includeBookings = bookingsEnabled(env);
   const { nfc_key, website_url, hidden_links, guest_version, maps_url, show_maps, yandex_review_url, google_review_url,
     show_offer, offer_title, offer_description, ...publicSite } = siteWithPhotos(site, !!previewAllowed, includeBookings);
@@ -1937,12 +1959,12 @@ async function publicPage(request, url, env, assets, ctx) {
     publicSite.offer_description = offer_description;
   }
   const items = catalog
-    ? await all(db, 'SELECT id, name, category, description, price, photo_key FROM items WHERE site_id=? AND catalog=? AND available=1 ORDER BY ' + itemOrder,
-      site.id, catalog.kind)
+    ? await all(db, "SELECT id, name, category, description, price, photo_key FROM items WHERE site_id=? AND catalog='menu' AND available=1 ORDER BY " + itemOrder,
+      site.id)
     : [];
   const tips = catalog ? [] : activeTips(await tipSettings(db, site.id), env);
-  const response = shell(assets, { view: catalog?.kind ?? 'public', site: publicSite,
-    items: items.map((item) => itemWithPhoto(item, !!previewAllowed)), tips,
+  const response = shell(assets, { view: catalog ? 'catalog' : 'public', site: publicSite,
+    items: items.map((item) => itemWithPhoto(item, !!previewAllowed)), tips, ...(catalogLinks.length && { catalogLinks }),
     reviewProviders: catalog ? [] : reviewProviders(site), query, draftPreview: site.status === 'draft',
     ...(includeBookings && { bookingTelegramAvailable: !catalog && !previewAllowed && !!site.show_booking && telegramNotificationsReady(env) &&
       !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) }) });

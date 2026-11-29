@@ -64,7 +64,7 @@ test('assigned administrators can switch to an external menu and restore the bui
   assert.equal((await menu('manager')).site.menu_url, url);
   assert.equal((await link('')).status, 412);
   assert.equal((await link('', url)).status, 200);
-  assert.equal((await request('/moka-coffee/menu')).status, 200);
+  assert.equal((await request('/moka-coffee/catalog')).status, 200);
 });
 
 test('JSON menu imports are all-or-nothing, scoped to the site, and safe to retry', async (t) => {
@@ -116,14 +116,14 @@ test('public menu and website buttons default to hidden and can be set independe
   const initial = await menu();
   assert.equal(initial.site.show_menu, 0);
   assert.equal(initial.site.show_website, 0);
-  assert.doesNotMatch((await landing()).markup, /Открыть меню|Официальный сайт/);
-  assert.equal((await request('/moka-coffee/menu')).status, 200);
+  assert.doesNotMatch((await landing()).markup, /public-catalog-link|Официальный сайт/);
+  assert.equal((await request('/moka-coffee/catalog')).status, 200);
 
   assert.equal((await menuLink(true, false, '')).status, 200);
-  assert.match((await landing()).markup, /href="\/moka-coffee\/menu"[^>]*target="_top"/);
+  assert.match((await landing()).markup, /href="\/moka-coffee\/catalog"[^>]*target="_top"/);
   assert.equal((await menuLink(false, false, externalMenu)).status, 412);
   assert.equal((await menuLink(false, true, externalMenu)).status, 200);
-  assert.doesNotMatch((await landing()).markup, /Открыть меню/);
+  assert.doesNotMatch((await landing()).markup, /public-catalog-link/);
   assert.equal((await request('/moka-coffee/menu')).headers.get('location'), externalMenu);
   assert.equal((await menu()).items.length, initial.items.length);
 
@@ -133,7 +133,7 @@ test('public menu and website buttons default to hidden and can be set independe
   assert.equal((await websiteButton(true, false, '')).status, 200);
   const enabled = await landing();
   assert.match(enabled.markup, /href="https:\/\/coffee\.example\.test\/"[^>]*>.*Официальный сайт/);
-  assert.doesNotMatch(enabled.markup, /Открыть меню/);
+  assert.doesNotMatch(enabled.markup, /public-catalog-link/);
   assert.equal((await websiteButton(false, true, website)).status, 200);
   const hidden = await landing();
   assert.doesNotMatch(hidden.markup, /Официальный сайт/);
@@ -240,7 +240,7 @@ test('assigned administrators can reorder guest blocks and enable private feedba
   assert.doesNotMatch(separate.markup, /(?:\/go\/maps|Карты и маршрут)/);
   assert.match(separate.markup, /data-open-feedback/);
   assert.match(separate.markup, /class="public-footer"><a href="\/about">.*<span>Nefio<\/span><\/a>/);
-  const guestMenu = await page('/moka-coffee/menu?nfc=moka-demo');
+  const guestMenu = await page('/moka-coffee/catalog?nfc=moka-demo');
   assert.deepEqual(guestMenu.model.reviewProviders, []);
   assert.match(guestMenu.markup, /data-menu-item=/);
   assert.doesNotMatch(guestMenu.markup, /public-actions|data-open-feedback|public-social/);
@@ -312,7 +312,7 @@ test('assigned administrators can publish and hide a guest offer with optional d
   assert.equal((await save({ ...offer, offer_title: ' ' }, initial.guest_version)).status, 400);
   assert.equal((await save(offer, initial.guest_version)).status, 200);
   assert.equal((await guest()).offer_description, '');
-  assert.equal((await guest('/menu')).offer_title, undefined);
+  assert.equal((await guest('/catalog')).offer_title, undefined);
 
   const description = 'В будни до 12:00.\nПокажите экран бариста. <Условия>';
   assert.equal((await save({ ...offer, offer_description: description }, initial.guest_version)).status, 409);
@@ -355,7 +355,7 @@ test('the production demo migration fills coffe1 without overwriting existing co
   const fill = read('drizzle/0014_coffe1_demo.sql');
   db.exec(fill);
   assert.deepEqual((await menu()).site, original);
-  const model = JSON.parse((await (await request('/coffe1/menu')).text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
+  const model = JSON.parse((await (await request('/coffe1/catalog')).text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
   const guest = JSON.parse((await (await request('/coffe1')).text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
   assert.deepEqual(guest.reviewProviders, ['yandex', 'google']);
   assert.deepEqual(model.reviewProviders, []);
@@ -603,7 +603,7 @@ test('the menu draft publishes two edited dishes, photos and order in one write'
   assert.deepEqual(saved.items.slice(0, 2).map(({ name, price }) => [name, price]), [['Новое блюдо 1', 501], ['Новое блюдо 0', 500]]);
   assert.ok(saved.items.slice(0, 2).every(({ photo_url }) => photo_url));
   assert.equal(photos.size, 2);
-  const guest = await (await request('/moka-coffee/menu')).text();
+  const guest = await (await request('/moka-coffee/catalog')).text();
   const published = JSON.parse(guest.match(/id="page-data">([^<]*)<\/script>/)[1]);
   assert.deepEqual(published.items.map(({ id }) => id), order);
 });
@@ -691,7 +691,7 @@ test('assigned managers can hide and restore a menu item without changing its ph
     method: 'PATCH', body: { available }, version: editVersion, role: 'manager',
   });
   const guest = async () => {
-    const markup = await (await request('/moka-coffee/menu')).text();
+    const markup = await (await request('/moka-coffee/catalog')).text();
     return JSON.parse(markup.match(/id="page-data">([^<]*)<\/script>/)[1]);
   };
   assert.equal((await change(false, version, path.replace('moka-coffee', 'basilico'))).status, 404);
@@ -751,37 +751,33 @@ test('a photo upload that loses an edit race removes only its unused upload', as
   assert.deepEqual([...photos.keys()], [existingKey]);
 });
 
-test('the services editor sends the version from the open form and preserves it after a conflict', async () => {
+test('the unified editor stages edits with the version from the open form', async () => {
   const code = read('public/app.js').replace(/\bstart\(\);\s*$/, '');
   const formError = { textContent: '' };
   const submit = { disabled: false };
-  const form = { id: 'itemForm', dataset: { id: 'coffee', version: '1', catalog: 'services' }, elements: { available: { checked: true } },
+  const form = { id: 'itemForm', dataset: { id: 'coffee', version: '1' },
+    elements: { available: { checked: true }, photo: { files: [], closest: () => null } },
     querySelector: (selector) => selector === '.form-error' ? formError : submit, querySelectorAll: () => [],
-    values: { name: 'Черновик', category: 'Кофе', price: '10' } };
+    values: { name: 'Черновик', category: 'Кофе', price: '10', description: '' } };
   class BrowserFormData {
     constructor(target) { this.values = Object.entries(target?.values ?? {}); }
     keys() { return this.values.map(([key]) => key).values(); }
     [Symbol.iterator]() { return this.values.values(); }
   }
-  const modal = { addEventListener() {}, close() { assert.fail('Draft was closed'); } };
-  const elements = { '#app': {}, '#modal': modal, '#page-data': { textContent: '{}' } };
-  const calls = [];
-  const user = { role: 'manager', name: 'Администратор' };
+  const modal = { addEventListener() {}, close() { this.closed = true; } };
+  const elements = { '#app': { querySelector: () => null }, '#modal': modal, '#page-data': { textContent: '{}' } };
   const site = { slug: 'moka-coffee', currency: 'BYN' };
-  const { state, onSubmit } = runInNewContext(code + '\n({state, onSubmit});', {
+  const { state, onSubmit, menuDrafts } = runInNewContext(code + '\n({state, onSubmit, menuDrafts});', {
     document: { querySelector: (selector) => elements[selector] }, location: { pathname: '/admin/sites/moka-coffee/services' },
     URLSearchParams, FormData: BrowserFormData, AbortController,
-    fetch: async (path, options) => {
-      calls.push([path, options.headers['If-Match']]);
-      if (options.method === 'PUT') return Response.json({ error: 'Позицию уже изменили.' }, { status: 412 });
-      return Response.json({ user, site, items: [], menuOrderVersion: 3 });
-    },
+    fetch: async () => assert.fail('The editor published before the draft was saved'),
   });
-  state.user = user;
   state.details = { site, items: [{ id: 'coffee', edit_version: 2 }] };
   await onSubmit({ target: form, preventDefault() {} });
-  assert.deepEqual(calls, [[sitePath + '/services/coffee', '"1"'], [sitePath + '?catalog=services', undefined]]);
-  assert.match(formError.textContent, /Позицию уже изменили/);
-  assert.equal(form.values.name, 'Черновик');
+  assert.equal(modal.closed, true);
+  const edit = menuDrafts.get(site.slug).edits.get('coffee');
+  assert.equal(edit.version, 1);
+  assert.equal(edit.fields.name, 'Черновик');
+  assert.equal(formError.textContent, '');
   assert.equal(submit.disabled, false);
 });

@@ -30,10 +30,12 @@ export function seedDemo(db) {
   try {
     for (const site of sites) addSite.run(...site);
     for (const [index, item] of items.entries()) {
-      const catalog = item[0] === 'forma' ? 'services' : 'menu';
-      addItem.run('demo-item-' + index, ...item, new Date(1767268800000 + index * 1000).toISOString(), ...(hasCatalog ? [catalog] : []));
+      addItem.run('demo-item-' + index, ...item, new Date(1767268800000 + index * 1000).toISOString(), ...(hasCatalog ? ['menu'] : []));
     }
     db.prepare('INSERT INTO site_admins (site_id,email) VALUES (?,?)').run('moka', 'manager@demo.tap');
+    if (db.prepare("SELECT 1 FROM pragma_table_info('sites') WHERE name='catalog_label'").get()) {
+      db.prepare("UPDATE sites SET catalog_label='services' WHERE id='forma'").run();
+    }
     const nfc = [116, 159, 133, 193, 161, 247, 239];
     const direct = [47, 69, 63, 82, 72, 122, 139];
     const menus = [65, 83, 75, 111, 96, 155, 161];

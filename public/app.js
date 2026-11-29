@@ -21,7 +21,7 @@ const nf = new Intl.NumberFormat('ru-RU');
 const money = (value, currency) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency }).format(value / 100);
 const dateLabel = (value, options) => new Intl.DateTimeFormat('ru-RU', { ...options, timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z')).replace('.', '');
 const actionInfo = {
-  menu: ['Открытия меню и услуг', 'book'], maps: ['Переходы к отзывам', 'star'],
+  menu: ['Открытия каталога', 'book'], maps: ['Переходы к отзывам', 'star'],
   instagram: ['Instagram', 'instagram'], telegram: ['Telegram', 'telegram'], vk: ['ВКонтакте', 'vk'],
 };
 const reviewLabels = { yandex: 'Яндекс', google: 'Google' };
@@ -29,18 +29,20 @@ const bookingStatuses = { pending: 'Новая', confirmed: 'Подтвержд�
 const bookingActions = { pending: [['confirmed', 'Подтвердить'], ['declined', 'Отклонить']], confirmed: [['cancelled', 'Отменить бронь']] };
 const guestBlockLabels = {
   offer: 'Подарок или акция',
-  hours: 'Время работы', wifi: 'Гостевой Wi-Fi', menu: 'Меню', services: 'Услуги', booking: 'Забронировать столик', feedback: 'Оценить заведение',
+  hours: 'Время работы', wifi: 'Гостевой Wi-Fi', booking: 'Забронировать столик', feedback: 'Оцените нас',
   address: 'Адрес', phone: 'Позвонить', directions: 'Построить маршрут',
   appointment: 'Бронирование', website: 'Официальный сайт', tips: 'Чаевые',
   telegram: 'Telegram', instagram: 'Instagram', vk: 'ВКонтакте',
 };
-const catalogEditor = {
-  menu: { label: 'Меню заведения', path: 'menu', endpoint: 'items', visible: 'show_menu', url: 'menu_url', template: 'menu-template.json', settings: 'Настройки меню', button: 'Открыть меню',
-    empty: 'Меню пока пустое', nameExample: 'Капучино', categoryExample: 'Кофе' },
-  services: { label: 'Услуги', path: 'services', endpoint: 'services', visible: 'show_services', url: 'services_url', template: 'service-template.json', settings: 'Настройки услуг', button: 'Смотреть услуги',
-    empty: 'Список услуг пока пуст', nameExample: 'Стрижка и укладка', categoryExample: 'Уход за волосами' },
+const catalogLabels = {
+  menu: { title: 'Меню', icon: 'utensils', template: 'menu-template.json', empty: 'Меню пока пустое',
+    nameExample: 'Капучино', categoryExample: 'Кофе', draft: 'Черновик меню', save: 'Сохранить меню' },
+  services: { title: 'Услуги', icon: 'services', template: 'service-template.json', empty: 'Список услуг пока пуст',
+    nameExample: 'Стрижка и укладка', categoryExample: 'Уход за волосами', draft: 'Черновик услуг', save: 'Сохранить услуги' },
 };
-const catalogFor = (tab) => tab === 'services' ? catalogEditor.services : catalogEditor.menu;
+const catalogLabel = (site) => site?.catalog_label === 'services' ? catalogLabels.services : catalogLabels.menu;
+const socialBlocks = ['telegram', 'instagram', 'vk'];
+const guestFormat = (site, key) => site.guest_block_styles?.[key] ?? (key === 'menu' || key === 'tips' ? 'tile' : 'row');
 const tipLinks = {
   alpha: '«нетмонет» · Альфа-Банк',
   moneyapp: 'MoneyApp · БСБ Банк',
@@ -94,7 +96,8 @@ async function api(path, options = {}) {
 function route() {
   const [, , root, slug, tab] = location.pathname.split('/');
   const section = visibleNavigation().find(([name]) => name === root);
-  if (root === 'sites' && slug) return { name: 'detail', title: state.details?.site?.name || 'Мини-сайт', slug, tab: tab || 'menu' };
+  if (root === 'sites' && slug) return { name: 'detail', title: state.details?.site?.name || 'Мини-сайт', slug,
+    tab: !tab || tab === 'menu' || tab === 'services' ? 'catalog' : tab };
   if (section) {
     const params = new URLSearchParams(location.search);
     return { name: root, title: section[1], site: params.get('site') || '', record: params.get('id') || '' };
@@ -218,7 +221,7 @@ function metrics(data) {
   ${[
     ['Всего посещений', current.nfc + current.direct, comparison.nfc + comparison.direct],
     ['Переходы с NFC', current.nfc, comparison.nfc, true],
-    ['Открытия меню и услуг', current.menu, comparison.menu],
+    ['Открытия каталога', current.menu, comparison.menu],
     ['Переходы к отзывам', current.maps, comparison.maps],
   ].map(([label, value, prev, highlighted]) =>
     `<article class="panel metric${highlighted ? ' metric-nfc' : ''}"><div class="metric-head">${label}</div>
@@ -407,7 +410,7 @@ function openThemeCatalogue(opener) {
           <span class="site-icon">${svg('globe')}</span><div class="public-identity">${type ? `<p class="public-type">${html(type)}</p>` : ''}
           <h3>${html(venue)}</h3></div>
         </div></div>
-        <div class="theme-preview-actions" aria-hidden="true"><span class="public-button main-action">Открыть меню</span>
+        <div class="theme-preview-actions" aria-hidden="true"><span class="public-button main-action">${catalogLabel(state.details?.site).title}</span>
           <span class="public-button">Оценить заведение</span></div>
       </div>
       <div class="theme-preview-footer">
@@ -550,9 +553,16 @@ function guestLayoutForm(site) {
           <option value="buttons" ${site.guest_social_style === 'buttons' ? 'selected' : ''}>Кнопки с названиями</option>
         </select>
       </label>
-      <fieldset class="form-stack site-contact-fields"><legend>Порядок элементов</legend>
-        <p class="muted">Перетаскивайте элементы за ручки. Новый порядок включённых элементов появится после сохранения.</p>
-        <ol class="guest-order">${order.map((key) => `<li data-guest-block="${key}">${sortHandle(guestBlockLabels[key])}<span>${guestBlockLabels[key]}</span></li>`).join('')}</ol>
+      <fieldset class="form-stack site-contact-fields"><legend>Порядок и формат элементов</legend>
+        <p class="muted">Перетаскивайте элементы за ручки. Соседние блоки встанут рядом. Кнопки займут отдельные строки.</p>
+        <ol class="guest-order">${order.map((key) => {
+          const label = key === 'menu' ? catalogLabel(site).title : guestBlockLabels[key];
+          return `<li data-guest-block="${key}">${sortHandle(label)}<span>${label}</span>${socialBlocks.includes(key) ? '' :
+            `<select class="guest-format" data-guest-format="${key}" aria-label="Формат для «${label}»">
+              <option value="row" ${guestFormat(site, key) === 'row' ? 'selected' : ''}>${key === 'hours' || key === 'address' ? 'Строка' : 'Кнопка'}</option>
+              <option value="tile" ${guestFormat(site, key) === 'tile' ? 'selected' : ''}>Блок</option>
+            </select>`}</li>`;
+        }).join('')}</ol>
       </fieldset>
       <p class="form-error" role="alert"></p>
       <div class="form-footer"><button type="submit" class="button primary">Сохранить</button></div>
@@ -627,27 +637,27 @@ function itemVisibility(item) {
     <span class="muted">${item.available ? 'В меню' : 'Скрыта'}</span>`;
 }
 
-function itemsContent(site, items, catalog) {
-  const buttonStatus = !site[catalog.visible] ? 'скрыта с гостевой страницы' : site[catalog.url] ? 'открывает внешнюю ссылку' : 'показывается гостям';
-  const isMenu = catalog.path === 'menu';
-  const draft = isMenu ? menuDrafts.get(site.slug) : null;
+function itemsContent(site, items) {
+  const catalog = catalogLabel(site);
+  const buttonStatus = !site.show_menu ? 'скрыта с гостевой страницы' : site.menu_url && !site.catalog_extra_url ? 'открывает внешнюю ссылку' : 'показывается гостям';
+  const draft = menuDrafts.get(site.slug);
   if (draft) items = draftMenuItems(items, draft);
-  return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.label}</h2><p>Кнопка «${catalog.button}» ${buttonStatus}.</p>${items.length > 1 ? '<p>Перетаскивайте позиции за ручки, чтобы изменить порядок.</p>' : ''}
-      ${isMenu && items.length ? '<p>Правки блюд и их порядок публикуются после сохранения меню.</p>' : ''}</div>
-    <div class="heading-actions">${button(catalog.settings, 'settings', 'menu-link', 'secondary')}
+  return `<section class="catalog-editor"><div class="panel catalog-editor-header"><div><h2>${catalog.title}</h2><p>Кнопка «${catalog.title}» ${buttonStatus}.</p>${items.length > 1 ? '<p>Перетаскивайте позиции за ручки, чтобы изменить порядок.</p>' : ''}
+      ${items.length ? '<p>Правки и порядок позиций публикуются после сохранения.</p>' : ''}</div>
+    <div class="heading-actions">${button('Настройки', 'settings', 'menu-link', 'secondary')}
     ${button('Импорт из файла', '', 'menu-import', 'secondary')}${button('Добавить позицию', 'plus', 'new-item')}</div></div>
-    ${items.length ? `<div class="panel table-wrap"><table id="menuItemList"><thead><tr><th><span class="sr-only">Порядок</span></th><th>Название</th><th>Категория</th><th class="numeric">Цена</th>${isMenu ? '' : '<th>Наличие</th>'}<th><span class="sr-only">Действия</span></th></tr></thead>
+    ${items.length ? `<div class="panel table-wrap"><table id="menuItemList"><thead><tr><th><span class="sr-only">Порядок</span></th><th>Название</th><th>Категория</th><th class="numeric">Цена</th><th><span class="sr-only">Действия</span></th></tr></thead>
       <tbody>${items.map((item) => `<tr data-menu-row="${html(item.id)}"><td class="item-order-cell">
       ${items.length > 1 ? sortHandle(item.name) : ''}</td>
       <td><div class="table-item">${item.photo_url ? `<img src="${html(item.photo_url)}" alt="" width="48" height="48" loading="lazy" decoding="async">` : ''}
       <div><strong>${html(item.name)}</strong>${item.description ? `<small class="table-note">${html(item.description)}</small>` : ''}
-      ${item.draftConflict ? '<small class="table-note menu-edit-conflict">Блюдо изменилось. Откройте правку.</small>' : ''}
-      ${isMenu ? `<div class="item-visibility">${itemVisibility(item)}</div>` : ''}</div></div></td>
-      <td>${html(item.category)}</td><td class="numeric">${money(item.price, site.currency)}</td>${isMenu ? '' : `<td>${item.available ? 'Видна' : '<span class="muted">Скрыта</span>'}</td>`}
+      ${item.draftConflict ? '<small class="table-note menu-edit-conflict">Позиция изменилась. Откройте правку.</small>' : ''}
+      <div class="item-visibility">${itemVisibility(item)}</div></div></div></td>
+      <td>${html(item.category)}</td><td class="numeric">${money(item.price, site.currency)}</td>
       <td><div class="row-actions"><button class="icon-button" data-action="edit-item" data-id="${html(item.id)}" aria-label="Редактировать ${html(item.name)}">${svg('pencil', 18)}</button>
       <button class="icon-button danger" data-action="delete-item" data-id="${html(item.id)}" aria-label="Удалить ${html(item.name)}">${svg('trash', 18)}</button></div></td></tr>`).join('')}</tbody></table></div>` :
       `<div class="panel empty"><h3>${catalog.empty}</h3><p>Добавьте позицию с названием и ценой.</p></div>`}
-    ${isMenu ? menuDraftControls(draft) : ''}</section>`;
+    ${menuDraftControls(draft, catalog)}</section>`;
 }
 
 function draftMenuItems(items, draft) {
@@ -659,16 +669,16 @@ function draftMenuItems(items, draft) {
   return [...new Set([...(draft.order ?? []), ...display.keys()])].map((id) => display.get(id)).filter(Boolean);
 }
 
-function menuDraftControls(draft) {
+function menuDraftControls(draft, catalog) {
   const pending = draft?.edits.size || draft?.order || draft?.error;
   return `<div class="panel menu-draft-bar" ${pending ? '' : 'hidden'}>
-    <div><p role="status">${draft?.saving ? 'Сохраняем меню…' : pending ? 'Черновик меню' : ''}</p>
+    <div><p role="status">${draft?.saving ? 'Сохраняем позиции…' : pending ? catalog.draft : ''}</p>
       ${draft?.error ? `<p class="form-error" role="alert">${html(draft.error)}</p>` : ''}
-      ${draft?.orderConflict ? '<p class="muted">Порядок изменился на сайте. Проверьте список и подтвердите свой порядок или перетащите блюда снова.</p>' : ''}</div>
+      ${draft?.orderConflict ? '<p class="muted">Порядок изменился на сайте. Проверьте список и подтвердите свой порядок или перетащите позиции снова.</p>' : ''}</div>
     <div class="heading-actions">
       ${draft?.orderConflict ? '<button type="button" class="button secondary" data-action="accept-menu-draft-order">Оставить мой порядок</button>' : ''}
       <button type="button" class="button secondary" data-action="discard-menu-draft" ${draft?.saving ? 'disabled' : ''}>Отменить правки</button>
-      <button type="button" class="button primary" data-action="publish-menu-draft" ${draft?.saving || draft?.orderConflict || !(draft?.edits.size || draft?.order) ? 'disabled' : ''}>Сохранить меню</button>
+      <button type="button" class="button primary" data-action="publish-menu-draft" ${draft?.saving || draft?.orderConflict || !(draft?.edits.size || draft?.order) ? 'disabled' : ''}>${catalog.save}</button>
     </div></div>`;
 }
 
@@ -857,11 +867,12 @@ function detailContent(current, bundle) {
   const { site, items, admins, notifications } = bundle;
   const base = '/admin/sites/' + site.slug;
   const owner = state.user.role === 'owner';
-  const tabs = [['menu', 'Меню', 'book', base], ['services', 'Услуги', 'book', base + '/services'],
+  const catalog = catalogLabel(site);
+  const tabs = [['catalog', catalog.title, catalog.icon, base + '/catalog'],
     ['guest', 'Для гостей', 'globe', base + '/guest'],
     ...(owner ? [['settings', 'Настройки', 'settings', base + '/settings'], ['access', 'Доступ', 'users', base + '/access']]
       : [['theme', 'Оформление', 'palette', base + '/theme']])];
-  const active = tabs.some(([key]) => key === current.tab) ? current.tab : 'menu';
+  const active = tabs.some(([key]) => key === current.tab) ? current.tab : 'catalog';
   const previewPath = '/' + site.slug + '?preview=1';
   return `<div class="page-heading detail-title"><div class="detail-title-main">${siteIcon(site)}<div><h1>${html(site.name)}</h1><p>${html(site.type)} · /${site.slug}</p></div></div>
     <div class="heading-actions">${statusBadge(site.status)}${linkButton('Предпросмотр', 'external', previewPath, 'target="_blank" rel="noopener"')}</div></div>
@@ -869,7 +880,7 @@ function detailContent(current, bundle) {
     ${site.status === 'draft' ? `<small class="nfc-draft-hint">Гости смогут открыть ссылку после публикации. ${owner ? `<a href="${base}/settings" data-nav>Настройки публикации</a>` : ''}</small>` : ''}</div>
     ${button('Скопировать', 'copy', 'copy-nfc', 'secondary')}</div>
     <nav class="tabs" aria-label="Редактирование мини-сайта">${tabs.map(([key, label, icon, href]) => `<a data-nav href="${href}" class="${active === key ? 'selected' : ''}" ${active === key ? 'aria-current="page"' : ''}>${svg(icon, 18)}${label}</a>`).join('')}</nav>
-    ${Object.hasOwn(catalogEditor, active) ? itemsContent(site, items, catalogEditor[active]) : ''}
+    ${active === 'catalog' ? itemsContent(site, items) : ''}
     ${active === 'guest' ? `<div class="guest-settings">${offerSettings(site)}${state.bookingsEnabled ? bookingSettings(site, notifications) : ''}${reviewSettings(site)}${owner ? telegramSettings(notifications) : ''}${guestLayoutForm(site)}</div>` : ''}
     ${active === 'settings' ? `<section class="panel form-panel"><h2>Настройки страницы</h2>${siteForm(site)}</section>` : ''}
     ${active === 'theme' ? `<section class="panel form-panel"><h2>Оформление страницы</h2><form id="themeForm" class="form-stack">
@@ -892,7 +903,17 @@ function guestOffer(site) {
     : `<div class="public-button guest-offer">${content}</div>`;
 }
 
-function guestActions({ site, tips }, base, query) {
+function guestReview(reviewProviders) {
+  const title = reviewProviders.length ? 'Оцените нас на картах' : 'Оцените нас';
+  return `<button type="button" class="public-button guest-review" data-open-feedback aria-haspopup="dialog">
+    <span class="guest-review-mark">${svg('star', 22)}</span>
+    <span class="guest-review-copy"><strong>${title}</strong><span>Пожалуйста, поделитесь впечатлениями. Спасибо, что выбираете нас!</span></span>
+    <span class="guest-review-stars" aria-hidden="true">${svg('star', 15).repeat(5)}</span>
+  </button>`;
+}
+
+function guestActions({ site, tips, reviewProviders = [] }, base, query) {
+  const catalog = catalogLabel(site);
   const blocks = {
     offer: guestOffer(site),
     hours: site.show_hours !== 0 && site.opening_hours && `<dl class="guest-info"><dt>${svg('clock')} Время работы</dt><dd>${html(site.opening_hours)}</dd></dl>`,
@@ -904,52 +925,66 @@ function guestActions({ site, tips }, base, query) {
       </dl>
       ${site.wifi_password ? '<button type="button" class="public-button" data-copy-wifi>Скопировать пароль</button>' : ''}
       <p>Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.</p></div></details>`,
-    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/menu${query}" ${site.menu_url ? 'target="_top"' : ''}><span>${svg('book')}Открыть меню</span>${svg('chevron')}</a>`,
-    services: site.show_services && `<a class="public-button public-catalog-link main-action" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span>${svg('chevron')}</a>`,
+    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/catalog${query}" ${site.menu_url && !site.catalog_extra_url ? 'target="_top"' : ''}><span>${svg(catalog.icon)}${catalog.title}</span>${svg('chevron')}</a>`,
     appointment: site.appointment_url && appointmentButton(site.appointment_url),
     booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}Забронировать столик</span></button>`,
     address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} Адрес</dt><dd>${html(site.contact_address)}</dd></dl>`,
     phone: site.contact_phone && `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}Позвонить</span></a>`,
     directions: site.directions_url && `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}Построить маршрут</span></a>`,
-    feedback: site.show_reviews && `<button type="button" class="public-button" data-open-feedback aria-haspopup="dialog"><span>${svg('star')}Оценить заведение</span></button>`,
+    feedback: site.show_reviews && guestReview(reviewProviders),
     website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}Официальный сайт</span></a>`,
-    tips: tips?.length && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}Оставить чаевые</span></a>`,
+    tips: tips?.length && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}${guestFormat(site, 'tips') === 'tile' ? 'Чаевые' : 'Оставить чаевые'}</span></a>`,
   };
-  for (const key of ['telegram', 'instagram', 'vk']) {
+  for (const key of socialBlocks) {
     const [name, icon] = actionInfo[key];
     const href = `${base}/go/${key}${query}`;
     blocks[key] = site[key + '_url'] && (site.guest_social_style === 'buttons'
       ? `<a class="public-button" href="${href}"><span>${svg(icon)}${name}</span></a>`
       : `<a class="public-social" href="${href}" aria-label="${name}" title="${name}">${svg(icon, 24)}</a>`);
   }
-  const actions = (site.guest_order ?? Object.keys(blocks)).map((key) => blocks[key]).filter(Boolean).join('');
+  let actions = '';
+  let tiles = '';
+  const flushTiles = () => {
+    if (tiles) actions += `<div class="guest-tiles">${tiles}</div>`;
+    tiles = '';
+  };
+  for (const key of site.guest_order ?? Object.keys(blocks)) {
+    if (!blocks[key]) continue;
+    if (guestFormat(site, key) === 'tile' && !socialBlocks.includes(key)) tiles += blocks[key];
+    else {
+      flushTiles();
+      actions += blocks[key];
+    }
+  }
+  flushTiles();
   return actions ? `<div class="public-actions">${actions}</div>` : '';
 }
 
 function publicCatalog(model, base, query) {
-  const { site, view, items } = model;
-  const services = view === 'services';
+  const { site, items, catalogLinks = [] } = model;
+  const catalog = catalogLabel(site);
   const groups = new Map();
   for (const item of items) {
     if (!groups.has(item.category)) groups.set(item.category, []);
     groups.get(item.category).push(item);
   }
   const categories = [...groups];
-  const other = services ? catalogEditor.menu : catalogEditor.services;
   const heading = `<header class="public-menu-heading"><a class="public-back" href="${base + query}">${svg('chevron', 16)}На страницу заведения</a>
-    <div><h2>${services ? 'Услуги' : 'Меню'}</h2>${site[other.visible] ? `<a href="${base}/${other.path}${query}" ${site[other.url] ? 'target="_top"' : ''}>${other.button}</a>` : ''}</div>
+    <div><h2>${catalog.title}</h2></div>
   </header>`;
   const navigation = categories.length > 1 ? `<nav class="public-categories" aria-label="Категории">${categories.map(([category], index) =>
     `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : '';
   return `<div class="public-menu-bar">${heading}${navigation}</div>
-  ${services && site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}
+  ${site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}
+  ${catalogLinks.length ? `<div class="public-actions public-catalog-links">${catalogLinks.map((link) =>
+    `<a class="public-button" href="${html(link)}" target="_blank" rel="noopener noreferrer"><span>${svg('link')}Открыть на ${html(new URL(link).hostname)}</span>${svg('external', 16)}</a>`).join('')}</div>` : ''}
   ${categories.length ? categories.map(([category, entries], index) => `<section class="public-category" id="category-${index + 1}">
     <h3>${html(category)}</h3><ul>${entries.map((item) => `<li><button class="public-item" type="button" data-menu-item="${html(item.id)}" aria-haspopup="dialog">
-      ${services && item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
+      ${site.catalog_label === 'services' && item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
       <span class="public-item-copy"><strong>${html(item.name)}</strong>${item.description ? `<span class="public-item-summary">${html(item.description)}</span>` : ''}</span>
       <span class="public-item-price">${money(item.price, site.currency)}</span>
     </button></li>`).join('')}</ul>
-  </section>`).join('') : `<p class="public-catalog-empty">${services ? 'Услуги' : 'Позиции меню'} появятся здесь позже.</p>`}`;
+  </section>`).join('') : catalogLinks.length ? '' : `<p class="public-catalog-empty">${catalog.empty}</p>`}`;
 }
 
 function setupCatalogNavigation() {
@@ -1014,7 +1049,7 @@ function setupCatalogNavigation() {
 function landing(model) {
   const site = model.site;
   const base = '/' + site.slug;
-  const isCatalog = model.view === 'menu' || model.view === 'services';
+  const isCatalog = model.view === 'catalog';
   const cover = site.cover_photo_url || site.cover_url;
   const query = html(model.query);
   document.body.classList.add('landing-body', 'landing-' + site.theme);
@@ -1115,7 +1150,7 @@ function bookingDialog({ site, query, bookingTelegramAvailable }) {
 
 function feedbackDialog({ site, query, reviewProviders }) {
   const preview = new URLSearchParams(query).has('preview');
-  showModal('Оцените заведение', `<form id="guestFeedbackForm" class="form-stack" method="post">
+  showModal('Оцените нас', `<form id="guestFeedbackForm" class="form-stack" method="post">
     <fieldset class="feedback-stars"><legend class="sr-only">Оценка от 1 до 5</legend>
       ${[1, 2, 3, 4, 5].map((rating) => `<label><input class="sr-only" name="rating" type="radio" value="${rating}" aria-label="${rating} из 5"><span>${svg('star', 26)}</span></label>`).join('')}
     </fieldset>
@@ -1374,9 +1409,8 @@ function photoEditor(name, label, uploaded, linkName, link = '') {
 }
 
 function itemDialog(item = {}, catalog) {
-  const deferred = item.id && catalog.path === 'menu';
   const current = item.draftConflict && state.details.items.find(({ id }) => id === item.id);
-  showModal(item.id ? 'Редактировать позицию' : 'Добавить позицию', `<form id="itemForm" class="form-stack" data-id="${html(item.id)}" data-version="${html(item.edit_version)}" data-catalog="${catalog.path}">
+  showModal(item.id ? 'Редактировать позицию' : 'Добавить позицию', `<form id="itemForm" class="form-stack" data-id="${html(item.id)}" data-version="${html(item.edit_version)}">
   ${current ? `<p class="menu-edit-conflict">Сохранённая версия: ${html(current.name)} · ${html(current.category)} · ${money(current.price, state.details.site.currency)} · ${current.available ? 'видна гостям' : 'скрыта'}.${current.description ? ` ${html(current.description)}` : ''} Ниже открыта ваша правка.</p>` : ''}
   <label>Название<input name="name" required maxlength="100" value="${html(item.name)}" placeholder="${catalog.nameExample}"></label>
   <div class="form-grid"><label>Категория<input name="category" required maxlength="55" value="${html(item.category)}" placeholder="${catalog.categoryExample}"></label>
@@ -1384,26 +1418,36 @@ function itemDialog(item = {}, catalog) {
   <label>Описание<textarea name="description" rows="3" maxlength="300">${html(item.description)}</textarea></label>
   ${photoEditor('photo', item.photo_url ? 'Заменить фото' : 'Фото позиции', item.photo_url)}
   <label class="check-label"><input name="available" type="checkbox" ${item.available !== 0 ? 'checked' : ''}>Показывать гостям</label>
-  <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}<button class="button primary">${deferred ? 'Готово' : 'Сохранить'}</button></div></form>`);
+  <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}<button class="button primary">${item.id ? 'Готово' : 'Сохранить'}</button></div></form>`);
 }
 
-function menuLinkDialog(site, catalog) {
-  showModal(catalog.settings, `<form id="menuLinkForm" class="form-stack" data-catalog="${catalog.path}">
-    <input type="hidden" name="previous_url" value="${html(site[catalog.url])}">
-    <input type="hidden" name="previous_${catalog.visible}" value="${site[catalog.visible] ? '1' : '0'}">
-    <label class="check-label"><input name="${catalog.visible}" type="checkbox" ${site[catalog.visible] ? 'checked' : ''}>Показывать кнопку «${catalog.button}»</label>
-    <label>Внешняя HTTPS-ссылка
-      <input name="${catalog.url}" type="url" maxlength="2048" value="${html(site[catalog.url])}" placeholder="https://example.com/${catalog.path}">
-      <small>Оставьте поле пустым, чтобы кнопка открывала список позиций в «Тап.».</small>
+function menuLinkDialog(site) {
+  showModal('Настройки каталога', `<form id="menuLinkForm" class="form-stack">
+    <input type="hidden" name="previous_url" value="${html(site.menu_url)}">
+    <input type="hidden" name="previous_extra_url" value="${html(site.catalog_extra_url)}">
+    <input type="hidden" name="previous_show_menu" value="${site.show_menu ? '1' : '0'}">
+    <input type="hidden" name="previous_catalog_label" value="${site.catalog_label}">
+    <label>Название и иконка
+      <select name="catalog_label">${Object.entries(catalogLabels).map(([value, { title }]) =>
+        `<option value="${value}" ${site.catalog_label === value ? 'selected' : ''}>${title}</option>`).join('')}</select>
     </label>
+    <label class="check-label"><input name="show_menu" type="checkbox" ${site.show_menu ? 'checked' : ''}>Показывать на гостевой странице</label>
+    <label>Внешняя HTTPS-ссылка
+      <input name="menu_url" type="url" maxlength="2048" value="${html(site.menu_url)}" placeholder="https://example.com/catalog">
+      <small>Оставьте поле пустым, чтобы открывать встроенный список.</small>
+    </label>
+    ${site.catalog_extra_url ? `<label>Ссылка внутри каталога
+      <input name="catalog_extra_url" type="url" maxlength="2048" value="${html(site.catalog_extra_url)}">
+      <small>Ссылка перенесена при объединении и отображается рядом со встроенными позициями.</small>
+    </label>` : ''}
     <p class="form-error" role="alert"></p><div class="form-footer"><button class="button primary" type="submit">Сохранить</button></div>
   </form>`);
 }
 
 function menuImportDialog(site, catalog) {
-  showModal('Импорт позиций', `<form id="menuImportForm" class="form-stack" data-catalog="${catalog.path}">
-    <p>Список «${catalog.label}» пополнится позициями из файла. Указывайте цены в ${html(site.currency)}.</p>
-    ${site[catalog.url] ? '<p>Чтобы гостевая кнопка открывала добавленные позиции, очистите внешнюю ссылку в настройках.</p>' : ''}
+  showModal('Импорт позиций', `<form id="menuImportForm" class="form-stack">
+    <p>Список «${catalog.title}» пополнится позициями из файла. Указывайте цены в ${html(site.currency)}.</p>
+    ${site.menu_url && !site.catalog_extra_url ? '<p>Чтобы гостевая кнопка открывала добавленные позиции, очистите внешнюю ссылку в настройках.</p>' : ''}
     <a class="text-link" href="/assets/${catalog.template}" download>Скачать шаблон JSON</a>
     <label>Файл JSON<input name="file" type="file" accept=".json,application/json" required><small>До 500 позиций и 512 КБ.</small></label>
     <p class="form-error" role="alert"></p><div class="form-footer"><button class="button primary" type="submit">Импортировать</button></div>
@@ -1537,8 +1581,8 @@ async function formWithPhotos(form, data) {
   return payload;
 }
 
-function confirmDialog(title, text, attribute, value, label, version, catalog) {
-  showModal(title, `<form id="removeForm" class="form-stack" ${attribute}="${html(value)}" data-version="${html(version)}" data-catalog="${html(catalog)}"><p>${html(text)}</p><p class="form-error" role="alert"></p>
+function confirmDialog(title, text, attribute, value, label, version) {
+  showModal(title, `<form id="removeForm" class="form-stack" ${attribute}="${html(value)}" data-version="${html(version)}"><p>${html(text)}</p><p class="form-error" role="alert"></p>
   <div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}<button class="button danger-button" type="submit">${label}</button></div></form>`);
 }
 
@@ -1558,7 +1602,7 @@ async function load() {
   render();
 
   if (['sites', 'detail', 'feedback', 'bookings', 'tips'].includes(current.name)) {
-    const path = current.name === 'detail' ? '/api/sites/' + current.slug + (current.tab === 'services' ? '?catalog=services' : '') : '/api/sites';
+    const path = current.name === 'detail' ? '/api/sites/' + current.slug : '/api/sites';
     const reports = {
       feedback: state.feedbackQuery, bookings: state.bookingsQuery, tips: { days: state.days },
     };
@@ -1655,7 +1699,6 @@ async function copy(text) {
 
 const sortableRow = '[data-menu-row], [data-guest-block]';
 let sortDrag;
-let serviceOrderSaving = false;
 
 function startSortDrag(event) {
   const handle = event.target.closest('[data-sort-handle]');
@@ -1736,7 +1779,6 @@ function sortWithKeyboard(event) {
 
 function sortRows(row, target, focusedHandle) {
   const isItem = row.hasAttribute('data-menu-row');
-  if (isItem && route().tab === 'services') return saveServiceOrder(row.dataset.menuRow, target.dataset.menuRow, !!focusedHandle);
   if (sortBefore(row, target)) target.before(row);
   else target.after(row);
   if (isItem) {
@@ -1753,33 +1795,7 @@ function sortRows(row, target, focusedHandle) {
 
 function sortIsSaving() {
   const { slug, tab } = route();
-  return (tab === 'services' && serviceOrderSaving) || (tab === 'menu' && menuDrafts.get(slug)?.saving);
-}
-
-async function saveServiceOrder(id, target, keepFocus) {
-  if (serviceOrderSaving) return;
-  const { site: { slug }, menuOrderVersion } = state.details;
-  const tab = route().tab;
-  const table = document.querySelector('#menuItemList');
-  serviceOrderSaving = true;
-  table?.setAttribute('aria-busy', 'true');
-  try {
-    await api('/api/sites/' + slug + '/services/order', { method: 'PUT', version: menuOrderVersion, body: { id, target } });
-    if (route().slug !== slug || route().tab !== tab) return;
-    await load();
-    toast('Порядок позиций сохранён');
-    if (keepFocus) {
-      const row = [...document.querySelectorAll('[data-menu-row]')].find((entry) => entry.dataset.menuRow === id);
-      row?.querySelector('[data-sort-handle]')?.focus({ preventScroll: true });
-    }
-  } catch (error) {
-    if (route().slug !== slug || route().tab !== tab) return;
-    if (error.status === 412) await load();
-    toast(error.message, 'close');
-  } finally {
-    serviceOrderSaving = false;
-    table?.removeAttribute('aria-busy');
-  }
+  return tab === 'catalog' && menuDrafts.get(slug)?.saving;
 }
 
 function ensureMenuDraft(slug) {
@@ -1797,7 +1813,7 @@ function clearMenuDraft(slug) {
 }
 
 function editingMenu(slug) {
-  return route().slug === slug && route().tab === 'menu' && state.details?.site.slug === slug;
+  return route().slug === slug && route().tab === 'catalog' && state.details?.site.slug === slug;
 }
 
 function refreshMenuEditor(slug, action, id) {
@@ -1807,7 +1823,7 @@ function refreshMenuEditor(slug, action, id) {
   const scroll = editor.querySelector('.table-wrap')?.scrollLeft ?? 0;
   const top = window.scrollY;
   const { site, items } = state.details;
-  editor.outerHTML = itemsContent(site, items, catalogEditor.menu);
+  editor.outerHTML = itemsContent(site, items);
   const table = app.querySelector('.catalog-editor .table-wrap');
   if (table) table.scrollLeft = scroll;
   if (window.scrollY !== top) window.scrollTo({ top, behavior: 'instant' });
@@ -1816,7 +1832,7 @@ function refreshMenuEditor(slug, action, id) {
 
 function refreshMenuDraftBar() {
   const bar = app.querySelector('.menu-draft-bar');
-  if (bar) bar.outerHTML = menuDraftControls(menuDrafts.get(route().slug));
+  if (bar) bar.outerHTML = menuDraftControls(menuDrafts.get(route().slug), catalogLabel(state.details.site));
 }
 
 const menuItemFields = ({ name, category, description, price, available }) => ({ name, category, description, price, available });
@@ -1877,7 +1893,7 @@ async function publishMenuDraft(slug) {
       body: hasPhotos ? form : data });
     clearMenuDraft(slug);
     if (editingMenu(slug)) Object.assign(state.details, snapshot);
-    toast('Меню сохранено');
+    toast('Изменения сохранены');
   } catch (error) {
     draft.error = error.message;
     if (error.status === 412) {
@@ -1891,7 +1907,7 @@ async function publishMenuDraft(slug) {
           draft.edits.delete(id);
         }
         if (draft.order && draft.orderVersion !== snapshot.menuOrderVersion) draft.orderConflict = true;
-        if (removed.length) draft.error += ' Правки удалённых блюд сняты.';
+        if (removed.length) draft.error += ' Правки удалённых позиций сняты.';
       }
     }
   } finally {
@@ -2042,8 +2058,8 @@ async function onClick(event) {
     state.feedbackQuery = { status: '', rating: '', sort: 'recent', page: 1 };
     navigate('/admin');
   }
-  const catalog = catalogFor(route().tab);
-  if (catalog.path === 'menu' && menuDrafts.get(route().slug)?.saving &&
+  const catalog = catalogLabel(state.details?.site);
+  if (menuDrafts.get(route().slug)?.saving &&
     ['new-item', 'edit-item', 'delete-item', 'toggle-item-visibility', 'menu-link', 'menu-import'].includes(action)) return;
   if (action === 'publish-menu-draft') return publishMenuDraft(state.details.site.slug);
   if (action === 'discard-menu-draft') {
@@ -2062,18 +2078,18 @@ async function onClick(event) {
   }
   if (action === 'new-site' && state.user.role === 'owner') showModal('Создать мини-сайт', siteForm());
   if (action === 'new-item') itemDialog(undefined, catalog);
-  if (action === 'menu-link') menuLinkDialog(state.details.site, catalog);
+  if (action === 'menu-link') menuLinkDialog(state.details.site);
   if (action === 'menu-import') menuImportDialog(state.details.site, catalog);
   if (action === 'toggle-item-visibility') return toggleMenuItemVisibility(trigger);
   if (action === 'edit-item') {
     const { items, site } = state.details;
-    const draft = catalog.path === 'menu' && menuDrafts.get(site.slug);
+    const draft = menuDrafts.get(site.slug);
     const item = (draft ? draftMenuItems(items, draft) : items).find((entry) => entry.id === trigger.dataset.id);
     if (item) itemDialog(item, catalog);
   }
   if (action === 'delete-item') {
     const item = state.details.items.find((entry) => entry.id === trigger.dataset.id);
-    if (item) confirmDialog('Удалить позицию?', '«' + item.name + '» исчезнет из списка.', 'data-item', item.id, 'Удалить', item.edit_version, catalog.path);
+    if (item) confirmDialog('Удалить позицию?', '«' + item.name + '» исчезнет из списка.', 'data-item', item.id, 'Удалить', item.edit_version);
   }
   if (action === 'new-admin') adminDialog();
   if (action === 'edit-admin') {
@@ -2111,13 +2127,13 @@ async function onSubmit(event) {
   const data = Object.fromEntries(new FormData(form));
   const slug = form.dataset.slug || state.details?.site.slug;
   const base = '/api/sites/' + slug;
-  const catalog = catalogFor(form.dataset.catalog || route().tab);
-  const catalogPath = base + '/' + catalog.endpoint;
+  const catalogPath = base + '/items';
   submit.disabled = true;
   error.textContent = '';
   try {
     if (form.id === 'guestLayoutForm') {
       data.guest_order = [...form.querySelectorAll('[data-guest-block]')].map((row) => row.dataset.guestBlock);
+      data.guest_block_styles = Object.fromEntries([...form.querySelectorAll('[data-guest-format]')].map((select) => [select.dataset.guestFormat, select.value]));
       await api(base + '/guest', { method: 'PUT', version: form.dataset.version, body: data });
       toast('Гостевая страница обновлена');
     }
@@ -2151,9 +2167,8 @@ async function onSubmit(event) {
       toast('Тема сохранена');
     }
     if (form.id === 'menuLinkForm') {
-      const previous = 'previous_' + catalog.visible;
       await api(catalogPath + '/link', { method: 'PUT', body: { ...data,
-        [catalog.visible]: form.elements[catalog.visible].checked, [previous]: data[previous] === '1' } });
+        show_menu: form.elements.show_menu.checked, previous_show_menu: data.previous_show_menu === '1' } });
       modal.close();
       toast('Настройки сохранены');
     }
@@ -2183,12 +2198,12 @@ async function onSubmit(event) {
     if (form.id === 'itemForm') {
       const id = form.dataset.id;
       const price = Math.round(Number(data.price) * 100);
-      if (id && form.dataset.catalog === 'menu') {
+      if (id) {
         await stageMenuEdit(form, data, slug, price);
         return;
       }
       const body = await formWithPhotos(form, { ...data, price, available: form.elements.available.checked });
-      await api(catalogPath + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', version: id ? form.dataset.version : undefined, body });
+      await api(catalogPath, { method: 'POST', body });
       modal.close();
       toast('Позиция сохранена');
     }
@@ -2213,7 +2228,7 @@ async function onSubmit(event) {
       const id = form.dataset.item;
       const target = id ? catalogPath + '/' + id : base + '/admins/' + encodeURIComponent(form.dataset.email);
       await api(target, { method: 'DELETE', version: id ? form.dataset.version : undefined });
-      if (id && catalog.path === 'menu') {
+      if (id) {
         const draft = menuDrafts.get(slug);
         releaseMenuPhoto(draft?.edits.get(id));
         draft?.edits.delete(id);

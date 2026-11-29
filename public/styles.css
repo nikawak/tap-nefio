@@ -312,6 +312,7 @@ li[data-sort-drop=after], tr[data-sort-drop=after] > td { box-shadow: inset 0 -3
 .guest-order { display: grid; margin: 0; padding: 0; list-style: none; }
 .guest-order li { display: flex; align-items: center; gap: 8px; min-height: 52px; padding-block: 4px; border-top: 1px solid var(--line); }
 .guest-order li > span { min-width: 0; overflow-wrap: anywhere; }
+.form-stack .guest-order select.guest-format { width: auto; min-height: 44px; flex: none; margin-inline-start: auto; padding: 6px 8px; font-size: .875rem; }
 .photo-edit { display: flex; gap: 8px; align-items: flex-start; min-width: 0; border: 1px dashed var(--border); border-radius: 8px; padding: 8px; }
 .photo-edit.photo-drag-over { border-color: var(--brand); background: var(--brand-soft); }
 .photo-edit-input { display: grid; gap: 8px; flex: 1; min-width: 0; }
@@ -576,6 +577,49 @@ button.public-button { width: 100%; text-align: left; }
 .public-button .guest-offer-copy { flex: 1; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .guest-offer-copy strong { min-width: 0; max-width: 100%; line-height: 1.3; }
 .guest-offer-link { flex: none; white-space: nowrap; font-size: .875rem; text-decoration: underline; text-underline-offset: .18em; }
+
+.public-button.guest-review {
+  flex-wrap: wrap; justify-content: flex-start; gap: 10px 12px; padding: 14px;
+  border-color: color-mix(in srgb, var(--venue-accent) 30%, var(--venue-line));
+  background: linear-gradient(120deg, color-mix(in srgb, #f4bb4b 13%, var(--venue-white)), color-mix(in srgb, var(--venue-accent) 12%, var(--venue-white)));
+  text-align: start;
+}
+.guest-review .guest-review-mark {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--venue-control);
+  background: color-mix(in srgb, #f4bb4b 33%, var(--venue-bg));
+}
+.guest-review .guest-review-copy { flex: 1 1 190px; flex-direction: column; align-items: start; gap: 3px; }
+.guest-review-copy strong { font-family: var(--venue-heading); font-size: clamp(1.125rem, 4.5vw, 1.5rem); line-height: 1.15; }
+.guest-review-copy > span { color: var(--venue-muted); font-size: .875rem; font-weight: 400; }
+.guest-review .guest-review-stars { gap: 4px; margin-inline-start: auto; color: color-mix(in srgb, #b66d17 68%, var(--venue-dark)); }
+.guest-review-stars svg { fill: currentColor; }
+
+.guest-tiles { --tile-gap: 8px; display: flex; flex-wrap: wrap; gap: var(--tile-gap); }
+.guest-tiles > * { flex: 1 1 calc((100% - 2 * var(--tile-gap)) / 3); min-width: 0; }
+.guest-tiles > :is(.public-button, .guest-info), .guest-tiles > .guest-wifi > summary {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; min-height: 94px; padding: 10px 7px; text-align: center; font-size: .875rem;
+}
+.guest-tiles > :is(.public-button:not(.guest-review, .guest-offer), .guest-info), .guest-tiles > .guest-wifi > summary {
+  border: 1px solid var(--venue-line); border-radius: var(--venue-control); background: var(--venue-white); color: var(--venue-dark);
+}
+.guest-tiles > .public-button.main-action { border-color: color-mix(in srgb, var(--venue-accent) 40%, var(--venue-line)); box-shadow: none; }
+.guest-tiles .public-button > svg:last-child { display: none; }
+.guest-tiles :is(.public-button:not(.guest-review), summary.public-button) > span:first-child,
+.guest-tiles > .guest-info > dt { flex-direction: column; justify-content: center; gap: 6px; max-width: 100%; }
+.guest-tiles .public-button:not(.guest-review, .guest-offer) > span:first-child > svg:first-child,
+.guest-tiles > .guest-info > dt > svg:first-child {
+  width: 36px; height: 36px; padding: 8px; border-radius: calc(var(--venue-control) - 2px);
+  color: var(--venue-on-accent, white); background: var(--venue-accent);
+}
+.guest-tiles .guest-offer .guest-offer-copy { flex-direction: column; align-items: center; gap: 4px; }
+.guest-tiles .guest-review .guest-review-copy { flex: 0 1 auto; align-items: center; }
+.guest-tiles .guest-review-copy strong { font-size: 1rem; }
+.guest-tiles .guest-review .guest-review-stars { display: none; }
+.guest-tiles > .guest-wifi > summary { height: 100%; }
+.guest-tiles > .guest-wifi[open] { flex-basis: 100%; }
+.guest-tiles > .guest-wifi[open] > summary { height: auto; min-height: 0; }
+.public-catalog-links { margin-bottom: 16px; }
 .landing-body :focus-visible { outline-color: var(--venue-accent); }
 .guest-info { display: grid; gap: 4px; margin: 0; padding: 12px; border-radius: var(--venue-control); background: var(--venue-bg); }
 .guest-info dt { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 600; }
@@ -702,6 +746,7 @@ html:has(.public-menu-bar) { scroll-padding-block-start: calc(var(--public-menu-
 .landing-body .public-button.main-action:not(:disabled):active {
   background: color-mix(in srgb, var(--venue-accent) 83%, var(--venue-dark));
 }
+.landing-body .guest-tiles .public-button.main-action:not(:disabled):active { background: var(--venue-bg); }
 .landing .public-item:active { background: var(--venue-bg); }
 .landing .public-social:active { background: color-mix(in srgb, var(--venue-accent) 17%, var(--venue-bg)); }
 .public-categories a:active { border-color: var(--venue-accent); }
@@ -712,6 +757,10 @@ html:has(.public-menu-bar) { scroll-padding-block-start: calc(var(--public-menu-
   }
   .landing-body .public-button.main-action:hover:not(:disabled, :active) {
     background: color-mix(in srgb, var(--venue-accent) 89%, var(--venue-dark));
+  }
+  .landing-body .guest-tiles .public-button.main-action:hover:not(:disabled, :active) { background: var(--venue-bg); }
+  .landing-body .public-button.guest-review:hover:not(:disabled, :active) {
+    background: linear-gradient(120deg, color-mix(in srgb, #f4bb4b 19%, var(--venue-white)), color-mix(in srgb, var(--venue-accent) 17%, var(--venue-white)));
   }
   .landing-body button.guest-offer:hover:not(:active) { background: color-mix(in srgb, var(--venue-accent) 14%, var(--venue-white)); }
   .public-item:hover { background: var(--venue-bg); }
