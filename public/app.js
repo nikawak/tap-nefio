@@ -1699,71 +1699,134 @@ async function copy(text) {
 
 const sortableRow = '[data-menu-row], [data-guest-block]';
 let sortDrag;
+const sortAnimations = new Map();
 
 function startSortDrag(event) {
   const handle = event.target.closest('[data-sort-handle]');
   if (!handle || event.button !== 0 || !event.isPrimary || sortDrag || sortIsSaving()) return;
   event.preventDefault();
   handle.setPointerCapture(event.pointerId);
-  sortDrag = { handle, row: handle.closest(sortableRow), pointerId: event.pointerId, startY: event.clientY, startScroll: window.scrollY };
+  sortDrag = { handle, row: handle.closest(sortableRow), pointerId: event.pointerId, startY: event.clientY };
 }
 
-function checkSortTarget(drag) {
-  const hit = document.elementFromPoint(drag.x, drag.y)?.closest(sortableRow);
-  const target = hit?.parentElement === drag.row.parentElement && hit !== drag.row ? hit : null;
-  if (target === drag.target) return;
-  drag.target?.removeAttribute('data-sort-drop');
-  drag.target = target;
-  if (target) target.dataset.sortDrop = sortBefore(drag.row, target) ? 'before' : 'after';
+function liftSortRow(drag) {
+  const list = drag.row.parentElement;
+  const visualTop = sortAnimations.has(drag.row) ? drag.row.getBoundingClientRect().top : null;
+  for (const [row, animation] of sortAnimations) {
+    if (row.parentElement !== list) continue;
+    animation.cancel();
+    sortAnimations.delete(row);
+  }
+  const rows = [...list.children];
+  const bounds = rows.map((row) => row.getBoundingClientRect());
+  const index = rows.indexOf(drag.row);
+  Object.assign(drag, { list, rows, index, target: index, origin: bounds[index],
+    centers: bounds.map(({ top, height }) => top + height / 2), offset: visualTop === null ? 0 : visualTop - bounds[index].top,
+    scroll: window.scrollY, scrollCarry: 0, active: true });
+  list.classList.add('is-sorting');
+  drag.row.classList.add('is-moving');
 }
 
-function sortBefore(row, target) {
-  return !!(row.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING);
+function previewSort(drag, scroll) {
+  const { offset, y, startY, index, origin, centers } = drag;
+  const travel = offset + y - startY + scroll - drag.scroll;
+  const probe = centers[index] + travel + Math.sign(travel) * Math.min(18, origin.height / 3);
+  // Compare with the original row centers so animated neighbors never change the target.
+  let low = 0;
+  let high = centers.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (centers[middle] < probe) low = middle + 1;
+    else high = middle;
+  }
+  const target = travel > 0 ? Math.max(index, low - 1) : Math.min(index, low);
+  if (target !== drag.target) {
+    for (let i = Math.min(target, drag.target); i <= Math.max(target, drag.target); i++) {
+      if (i === index) continue;
+      const shift = i < index && i >= target ? origin.height : i > index && i <= target ? -origin.height : 0;
+      const previous = i < index && i >= drag.target ? origin.height : i > index && i <= drag.target ? -origin.height : 0;
+      if (shift !== previous) drag.rows[i].style.transform = shift ? `translateY(${shift}px)` : '';
+    }
+    drag.target = target;
+  }
+  drag.row.style.transform = `translateY(${travel}px)`;
 }
 
-function trackSortDrag() {
+function trackSortDrag(now) {
   const drag = sortDrag;
   drag.frame = 0;
-  const scroll = drag.y < 64 ? -14 : drag.y > window.innerHeight - 64 ? 14 : 0;
-  const oldScroll = window.scrollY;
-  if (scroll) window.scrollBy({ top: scroll, behavior: 'instant' });
-  checkSortTarget(drag);
-  const travel = drag.y - drag.startY + window.scrollY - drag.startScroll;
-  drag.row.style.transform = `translateY(${travel}px)`;
-  if (window.scrollY !== oldScroll) drag.frame = requestAnimationFrame(trackSortDrag);
+  const height = window.innerHeight;
+  const zone = Math.min(96, height / 5);
+  const pressure = drag.y < zone ? (drag.y - zone) / zone : Math.max(0, (drag.y - height + zone) / zone);
+  const speed = Math.sign(pressure) * 1500 * Math.min(1, pressure ** 2);
+  const elapsed = drag.lastFrame === undefined ? 16 : Math.min(32, now - drag.lastFrame);
+  drag.lastFrame = now;
+  drag.scrollCarry = speed ? drag.scrollCarry + speed * elapsed / 1000 : 0;
+  const amount = Math.trunc(drag.scrollCarry);
+  const previousScroll = window.scrollY;
+  if (amount) {
+    drag.scrollCarry -= amount;
+    window.scrollBy({ top: amount, behavior: 'instant' });
+  }
+  const scroll = window.scrollY;
+  previewSort(drag, scroll);
+  if (speed && (!amount || scroll !== previousScroll)) queueSortFrame();
+  else drag.lastFrame = undefined;
+}
+
+function queueSortFrame() {
+  if (sortDrag?.active && !sortDrag.frame) sortDrag.frame = requestAnimationFrame(trackSortDrag);
 }
 
 function updateSortDrag(event) {
   const drag = sortDrag;
-  if (event.pointerId !== drag?.pointerId || (!drag.active && Math.abs(event.clientY - drag.startY) < 6)) return;
-  drag.active = true;
-  drag.row.classList.add('is-moving');
-  drag.x = event.clientX;
+  if (event.pointerId !== drag?.pointerId || (!drag.active && Math.abs(event.clientY - drag.startY) < 3)) return;
+  if (!drag.active) liftSortRow(drag);
   drag.y = event.clientY;
-  if (!drag.frame) drag.frame = requestAnimationFrame(trackSortDrag);
+  queueSortFrame();
 }
 
 function cancelSortDrag() {
   if (!sortDrag) return;
-  const { handle, row, target, pointerId, frame } = sortDrag;
+  const { handle, row, list, rows, index, target, pointerId, frame } = sortDrag;
   sortDrag = undefined;
   if (frame) cancelAnimationFrame(frame);
+  list?.classList.remove('is-sorting');
   row.classList.remove('is-moving');
-  row.style.removeProperty('transform');
-  target?.removeAttribute('data-sort-drop');
+  if (rows) {
+    for (let i = Math.min(index, target); i <= Math.max(index, target); i++) rows[i].style.removeProperty('transform');
+  }
   if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
 }
 
 function finishSortDrag(event) {
   const drag = sortDrag;
   if (event.pointerId !== drag?.pointerId) return;
-  if (event.type === 'pointerup' && drag.active) {
-    drag.x = event.clientX;
-    drag.y = event.clientY;
-    checkSortTarget(drag);
+  if (event.type !== 'pointerup' || !drag.active) return cancelSortDrag();
+  drag.y = event.clientY;
+  previewSort(drag, window.scrollY);
+  const { row, rows, index, target } = drag;
+  const affected = rows.slice(Math.min(index, target), Math.max(index, target) + 1);
+  // Capture the visible positions once so quick releases continue from the current frame.
+  const motion = [];
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const height = window.innerHeight;
+    for (const item of affected) {
+      const { top, bottom } = item.getBoundingClientRect();
+      if (bottom > 0 && top < height) motion.push([item, top]);
+    }
   }
   cancelSortDrag();
-  if (event.type === 'pointerup' && drag.target) sortRows(drag.row, drag.target);
+  if (target !== index) sortRows(row, rows[target]);
+  const offsets = motion.map(([item, top]) => [item, top - item.getBoundingClientRect().top]);
+  for (const [item, offset] of offsets) {
+    if (Math.abs(offset) < 1) continue;
+    const animation = item.animate([{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' }],
+      { duration: 130, easing: 'cubic-bezier(.18,.75,.25,1)' });
+    sortAnimations.set(item, animation);
+    const clear = () => { if (sortAnimations.get(item) === animation) sortAnimations.delete(item); };
+    animation.finished.then(clear, clear);
+  }
 }
 
 function sortWithKeyboard(event) {
@@ -1779,7 +1842,7 @@ function sortWithKeyboard(event) {
 
 function sortRows(row, target, focusedHandle) {
   const isItem = row.hasAttribute('data-menu-row');
-  if (sortBefore(row, target)) target.before(row);
+  if (row.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_PRECEDING) target.before(row);
   else target.after(row);
   if (isItem) {
     const order = Array.from(row.parentElement.children, (item) => item.dataset.menuRow);
@@ -2290,6 +2353,7 @@ async function start() {
     for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(type, photoDrop);
     document.addEventListener('pointerdown', startSortDrag);
     document.addEventListener('pointermove', updateSortDrag);
+    window.addEventListener('scroll', queueSortFrame, { passive: true });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) document.addEventListener(type, finishSortDrag);
     document.addEventListener('keydown', sortWithKeyboard);
     document.addEventListener('change', (event) => {
