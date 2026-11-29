@@ -4,8 +4,11 @@ const get = (id) => document.getElementById(id);
 const form = get('order-form');
 const { quantity, design, includeSite } = form.elements;
 const minimum = pricing.cardTiers[0].min;
+const maximum = pricing.maxOnlineQuantity;
+const telegram = 'https://t.me/nikawak';
 const range = get('quantity-range');
-const maximumLabel = get('quantity-maximum');
+const orderLink = get('telegram-order');
+const bulkLink = get('telegram-bulk');
 const error = get('quantity-error');
 const hint = get('custom-hint');
 const total = get('order-total');
@@ -26,30 +29,32 @@ const designOptionPrice = (amount) => amount === 0 ? 'Бесплатно' : pric
 const cardWord = (quantity) => ({ one: 'карту', few: 'карты', many: 'карт', other: 'карты' })[plurals.select(quantity)];
 
 quantity.min = minimum;
+quantity.max = maximum;
 quantity.value = minimum;
 range.min = minimum;
+range.max = maximum;
 get('quantity-minimum').textContent = counts.format(minimum);
-error.textContent = `Введите целое число карт от ${minimum}.`;
+get('quantity-maximum').textContent = counts.format(maximum);
+error.textContent = `Введите целое число от ${minimum} до ${maximum}.`;
+const bulkUrl = new URL(telegram);
+bulkUrl.searchParams.set('text', `Здравствуйте! Хочу обсудить заказ более ${maximum} NFC-карт «Тап.».`);
+bulkLink.href = bulkUrl.href;
 get('standard-price').textContent = designOptionPrice(pricing.standardDesign);
 get('custom-terms').textContent = `Один макет на заказ. От ${pricing.freeCustomDesignFrom} карт индивидуальный дизайн бесплатный.`;
 get('connection-price').textContent = price(pricing.siteConnection);
 tiers.innerHTML = pricing.cardTiers.map(({ min, unitPrice }, index) => {
-  const next = pricing.cardTiers[index + 1]?.min;
-  const range = next === undefined ? `От ${counts.format(min)}`
-    : next === min + 1 ? counts.format(min) : `${counts.format(min)}–${counts.format(next - 1)}`;
-  return `<tr><th scope="row">${range}</th><td>${price(unitPrice)}</td></tr>`;
+  const last = (pricing.cardTiers[index + 1]?.min ?? maximum + 1) - 1;
+  const label = min === last ? counts.format(min) : `${counts.format(min)}–${counts.format(last)}`;
+  return `<tr><th scope="row">${label}</th><td>${price(unitPrice)}</td></tr>`;
 }).join('');
 
 function update() {
   const count = quantity.valueAsNumber;
   const customDesign = design.value === 'custom';
   const order = calculateOrder(count, { customDesign, includeSite: includeSite.checked });
+  const designName = customDesign ? 'Индивидуальный дизайн' : 'Стандартный дизайн';
 
-  if (order) {
-    if (count > Number(range.max)) range.max = count;
-    range.value = count;
-    maximumLabel.textContent = counts.format(range.max);
-  }
+  if (order) range.value = count;
   quantity.setAttribute('aria-invalid', String(!order));
   error.hidden = !!order;
   customPrice.textContent = designOptionPrice(order && count >= pricing.freeCustomDesignFrom ? 0 : pricing.customDesign);
@@ -58,11 +63,25 @@ function update() {
   hint.textContent = extra ? `Добавьте ещё ${extra} ${cardWord(extra)}, чтобы получить индивидуальный дизайн бесплатно.` : '';
 
   cardsLabel.textContent = order ? `NFC-карты · ${counts.format(count)} × ${price(order.tier.unitPrice)}` : 'NFC-карты';
-  designLabel.textContent = customDesign ? 'Индивидуальный дизайн' : 'Стандартный дизайн';
+  designLabel.textContent = designName;
   cardsPrice.textContent = order ? price(order.cards) : '—';
   designPrice.textContent = order ? price(order.design) : '—';
   sitePrice.textContent = order ? price(order.site) : '—';
   total.value = order ? price(order.total) : '—';
+  orderLink.hidden = !order;
+  if (order) {
+    const url = new URL(telegram);
+    url.searchParams.set('text', [
+      'Здравствуйте! Хочу заказать NFC-карты «Тап.».',
+      `Карты: ${counts.format(count)} × ${price(order.tier.unitPrice)} = ${price(order.cards)}`,
+      `${designName}: ${price(order.design)}`,
+      includeSite.checked ? `Подключение сайта: ${price(order.site)}` : 'Подключение сайта: не требуется',
+      `Итого по калькулятору: ${price(order.total)}`,
+    ].join('\n'));
+    orderLink.href = url.href;
+  } else {
+    orderLink.removeAttribute('href');
+  }
   pricing.cardTiers.forEach((tier, index) => {
     if (tier === order?.tier) tiers.rows[index].setAttribute('aria-current', 'true');
     else tiers.rows[index].removeAttribute('aria-current');

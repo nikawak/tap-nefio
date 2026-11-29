@@ -8,7 +8,7 @@ import { createApp } from '../src/worker.js';
 test('the volume price applies to every card at both ends of each tier', () => {
   const cases = [
     [1, 35], [2, 30], [4, 30], [5, 28], [6, 28], [9, 28],
-    [10, 25], [19, 25], [20, 22], [49, 22], [50, 20], [51, 20], [500, 20],
+    [10, 25], [19, 25], [20, 22],
   ];
   for (const [quantity, unitPrice] of cases) {
     const order = calculateOrder(quantity);
@@ -18,7 +18,7 @@ test('the volume price applies to every card at both ends of each tier', () => {
     assert.equal(order.design, 0);
     assert.equal(order.site, 0);
   }
-  for (const invalid of [0, -1, 1.5, '2', NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+  for (const invalid of [0, -1, 1.5, '2', 21, 50, 500, NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
     assert.equal(calculateOrder(invalid), null);
   }
 });
@@ -37,7 +37,7 @@ test('optional fees are one-time and custom design becomes free at six cards', (
   assert.equal(sixWithSite.design, 0);
   assert.equal(sixWithSite.cardsUntilFreeDesign, 0);
   assert.equal(sixWithSite.total, 198);
-  assert.equal(calculateOrder(50, { customDesign: true }).total, 1000);
+  assert.equal(calculateOrder(20, { customDesign: true }).total, 440);
   assert.equal(calculateOrder(1, { includeSite: true }).total, 65);
 });
 
@@ -49,6 +49,8 @@ test('the public calculator and its versioned assets work without a database or 
   const html = await response.text();
   assert.match(html, /<form[^>]+id="order-form"/);
   assert.match(html, /<input[^>]+id="quantity-range"[^>]+type="range"/);
+  assert.match(html, /<input[^>]+id="quantity"[^>]+max="20"/);
+  assert.match(html, /id="telegram-bulk"[^>]+href="https:\/\/t\.me\/nikawak"/);
   assert.doesNotMatch(html, /id="quantity-(?:minus|plus)"/);
   const head = await request('/calculator/', 'HEAD');
   assert.equal(head.status, 200);
@@ -62,14 +64,18 @@ test('the public calculator and its versioned assets work without a database or 
   const pricingResponse = await request('/assets/' + pricingPath);
   assert.match(pricingResponse.headers.get('content-type'), /javascript/);
   assert.match(await pricingResponse.text(), /export function calculateOrder/);
-  assert.match(await (await request('/about')).text(), /href="\/calculator"/);
+  const about = await (await request('/about')).text();
+  assert.match(about, /href="\/calculator"/);
+  assert.match(about, /3 года размещения и технической поддержки/);
+  assert.match(about, /6 месяцев со дня передачи/);
+  assert.match(about, /замена стоит 25 BYN/);
 });
 
 test('calculator controls update the total, active tier and design hint immediately', () => {
   class Field extends EventTarget {
     attributes = new Map();
     setAttribute(name, value) { this.attributes.set(name, value); }
-    removeAttribute(name) { this.attributes.delete(name); }
+    removeAttribute(name) { this.attributes.delete(name); delete this[name]; }
     get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
     input(target = this) {
       const event = new Event('input');
@@ -92,7 +98,7 @@ test('calculator controls update the total, active tier and design hint immediat
   const tierTable = get('card-tiers');
   tierTable.rows = pricing.cardTiers.map(() => new Field());
   runInNewContext(readAssets()['calculator.js'].text.replace(/^import[^\n]+/, ''), {
-    calculateOrder, pricing, document: { getElementById: get, querySelector: get }, window: new EventTarget(),
+    calculateOrder, pricing, URL, document: { getElementById: get, querySelector: get }, window: new EventTarget(),
   });
 
   const total = () => get('order-total').value.replace(/\s/g, ' ');
@@ -106,6 +112,14 @@ test('calculator controls update the total, active tier and design hint immediat
   form.input();
   assert.equal(total(), '200 BYN');
   assert.equal(Number(range.value), 5);
+  const orderLink = get('telegram-order');
+  const recipient = new URL(orderLink.href);
+  assert.equal(recipient.origin + recipient.pathname, 'https://t.me/nikawak');
+  const message = recipient.searchParams.get('text').replace(/\u00a0/g, ' ');
+  assert.match(message, /5 × 28 BYN = 140 BYN/);
+  assert.match(message, /Индивидуальный дизайн: 30 BYN/);
+  assert.match(message, /Подключение сайта: 30 BYN/);
+  assert.match(message, /Итого по калькулятору: 200 BYN/);
   assert.match(get('custom-hint').textContent, /ещё 1 карту/);
   assert.equal(tierTable.rows[2].attributes.get('aria-current'), 'true');
   range.value = '6';
@@ -122,13 +136,21 @@ test('calculator controls update the total, active tier and design hint immediat
   assert.equal(total(), '170 BYN');
   quantity.value = '150';
   form.input();
-  assert.equal(Number(range.value), 150);
-  assert.equal(Number(range.max), 150);
-  assert.equal(get('quantity-maximum').textContent, '150');
-  assert.equal(total().replace(/ /g, ''), '3000BYN');
+  assert.equal(Number(range.max), 20);
+  assert.equal(get('quantity-maximum').textContent, '20');
+  assert.equal(total(), '—');
+  assert.equal(orderLink.hidden, true);
+  assert.equal(orderLink.href, undefined);
+  const bulk = new URL(get('telegram-bulk').href);
+  assert.equal(bulk.pathname, '/nikawak');
+  assert.match(bulk.searchParams.get('text'), /более 20 NFC-карт/);
+  range.value = '20';
+  form.input(range);
+  assert.equal(total(), '440 BYN');
+  assert.equal(orderLink.hidden, false);
   quantity.value = '';
   form.input();
   assert.equal(get('quantity-error').hidden, false);
-  assert.equal(Number(range.value), 150);
+  assert.equal(Number(range.value), 20);
   assert.equal(total(), '—');
 });
