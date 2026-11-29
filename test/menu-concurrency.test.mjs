@@ -360,10 +360,13 @@ test('the production demo migration fills coffe1 without overwriting existing co
   assert.deepEqual(guest.reviewProviders, ['yandex', 'google']);
   assert.deepEqual(model.reviewProviders, []);
   assert.ok(!guest.site.guest_order.includes('maps'));
-  assert.equal(model.site.website_url, 'https://example.test/');
-  assert.match(model.site.opening_hours, /^Демо:/);
-  assert.equal(model.site.wifi_name, 'Tap Coffee Demo');
-  assert.equal(model.site.show_menu, 1);
+  assert.equal(guest.site.website_url, 'https://example.test/');
+  assert.match(guest.site.opening_hours, /^Демо:/);
+  assert.equal(guest.site.wifi_name, 'Tap Coffee Demo');
+  assert.equal(guest.site.show_menu, 1);
+  assert.equal(model.site.website_url, undefined);
+  assert.equal(model.site.opening_hours, undefined);
+  assert.equal(model.site.wifi_name, undefined);
   assert.equal(model.items[0].name, 'Капучино');
   const { reviews } = await (await request('/api/feedback?site=coffe1')).json();
   assert.equal(reviews.length, 3);

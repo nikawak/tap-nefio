@@ -912,7 +912,7 @@ function guestReview(reviewProviders) {
   </button>`;
 }
 
-function guestActions({ site, tips, reviewProviders = [] }, base, query) {
+function guestActions({ site, tips, reviewProviders = [], externalCatalogRedirect }, base, query) {
   const catalog = catalogLabel(site);
   const blocks = {
     offer: guestOffer(site),
@@ -925,7 +925,7 @@ function guestActions({ site, tips, reviewProviders = [] }, base, query) {
       </dl>
       ${site.wifi_password ? '<button type="button" class="public-button" data-copy-wifi>Скопировать пароль</button>' : ''}
       <p>Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.</p></div></details>`,
-    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/catalog${query}" ${site.menu_url && !site.catalog_extra_url ? 'target="_top"' : ''}><span>${svg(catalog.icon)}${catalog.title}</span>${svg('chevron')}</a>`,
+    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/catalog${query}" ${externalCatalogRedirect ? 'target="_top"' : ''}><span>${svg(catalog.icon)}${catalog.title}</span>${svg('chevron')}</a>`,
     appointment: site.appointment_url && appointmentButton(site.appointment_url),
     booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}Забронировать столик</span></button>`,
     address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} Адрес</dt><dd>${html(site.contact_address)}</dd></dl>`,
