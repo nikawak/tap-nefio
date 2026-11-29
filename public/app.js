@@ -893,8 +893,8 @@ function guestActions({ site, reviewProviders, tips }, base, query) {
       </dl>
       ${site.wifi_password ? '<button type="button" class="public-button" data-copy-wifi>Скопировать пароль</button>' : ''}
       <p>Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.</p></div></details>`,
-    menu: site.show_menu && `<a class="public-button public-catalog-link${site.appointment_url ? '' : ' main-action'}" href="${base}/menu${query}" ${site.menu_url ? 'target="_top"' : ''}><span>${svg('book')}Открыть меню</span>${svg('chevron')}</a>`,
-    services: site.show_services && `<a class="public-button public-catalog-link${site.show_menu || site.appointment_url ? '' : ' main-action'}" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span>${svg('chevron')}</a>`,
+    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/menu${query}" ${site.menu_url ? 'target="_top"' : ''}><span>${svg('book')}Открыть меню</span>${svg('chevron')}</a>`,
+    services: site.show_services && `<a class="public-button public-catalog-link main-action" href="${base}/services${query}" ${site.services_url ? 'target="_top"' : ''}><span>${svg('book')}Смотреть услуги</span>${svg('chevron')}</a>`,
     appointment: site.appointment_url && appointmentButton(site.appointment_url),
     booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}Забронировать столик</span></button>`,
     contacts: (site.contact_address || site.contact_phone || site.directions_url) && `<div class="guest-contacts">
