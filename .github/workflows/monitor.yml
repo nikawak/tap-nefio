@@ -1,0 +1,55 @@
+name: Monitor Tap
+
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  storefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check the public venue page over HTTPS
+        run: |
+          set -euo pipefail
+          page=$(mktemp)
+          trap 'rm -f "$page"' EXIT
+          curl --silent --show-error --fail --connect-timeout 5 --max-time 10 \
+            --retry 2 --retry-all-errors --retry-max-time 35 \
+            --output "$page" 'https://nefio.site/coffe1'
+          python - "$page" <<'PY'
+          from html.parser import HTMLParser
+          import json
+          import sys
+
+          class PageData(HTMLParser):
+              active = False
+              data = ''
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'script' and dict(attrs).get('id') == 'page-data':
+                      self.active = True
+
+              def handle_data(self, data):
+                  if self.active:
+                      self.data += data
+
+              def handle_endtag(self, tag):
+                  if tag == 'script':
+                      self.active = False
+
+          parser = PageData()
+          with open(sys.argv[1], encoding='utf-8') as page:
+              parser.feed(page.read())
+          try:
+              model = json.loads(parser.data)
+              ready = model['view'] == 'public' and model['site']['slug'] == 'coffe1'
+          except (TypeError, ValueError, KeyError):
+              ready = False
+          if not ready:
+              raise SystemExit('The published demo did not return its expected page data.')
+          print('Public demo is ready.')
+          PY

@@ -4,10 +4,11 @@ import { createApp } from '../src/worker.js';
 import { deliverTelegramNotifications, telegramNotificationsReady } from '../src/telegram-notifications.js';
 import { bookingEmailReady, deliverBookingEmails } from '../src/booking-email.js';
 import { readAssets } from './assets.mjs';
+import { startBackups } from './backup.mjs';
 import { databaseBinding, nodeServer, openDatabase, photoBucket } from './node-runtime.mjs';
 
 const {
-  TAP_PUBLIC_ORIGIN, TAP_DATA_DIR, OWNER_EMAIL, OWNER_SECOND_EMAIL, OWNER_PHONE, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TIP_ENCRYPTION_KEY,
+  TAP_PUBLIC_ORIGIN, TAP_DATA_DIR, TAP_BACKUP_DIR, OWNER_EMAIL, OWNER_SECOND_EMAIL, OWNER_PHONE, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TIP_ENCRYPTION_KEY,
   TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, PHONE_CODE_SECRET, MESSAGGIO_LOGIN, MESSAGGIO_SMS_SENDER, MESSAGGIO_VIBER_SENDER,
   TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, TELEGRAM_WEBHOOK_SECRET, RESEND_API_KEY, BOOKING_EMAIL_FROM, BOOKINGS_ENABLED,
 } = process.env;
@@ -50,4 +51,7 @@ if (telegramNotificationsReady(env) || bookingEmailReady(env)) {
 const app = createApp(readAssets());
 const port = Number(process.env.PORT || 4173);
 nodeServer(() => app, env, () => publicUrl.origin)
-  .listen(port, '127.0.0.1', () => console.log('Tap: http://127.0.0.1:' + port));
+  .listen(port, '127.0.0.1', () => {
+    console.log('Tap: http://127.0.0.1:' + port);
+    startBackups(folder, TAP_BACKUP_DIR?.trim() || resolve(folder, 'backups'));
+  });
