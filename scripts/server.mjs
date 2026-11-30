@@ -6,11 +6,14 @@ import { bookingEmailReady, deliverBookingEmails } from '../src/booking-email.js
 import { readAssets } from './assets.mjs';
 import { startBackups } from './backup.mjs';
 import { databaseBinding, nodeServer, openDatabase, photoBucket } from './node-runtime.mjs';
+import { makeDocumentPdf } from './document-pdf.mjs';
+import { documentKey } from './document-key.mjs';
 
 const {
   TAP_PUBLIC_ORIGIN, TAP_DATA_DIR, TAP_BACKUP_DIR, OWNER_EMAIL, OWNER_SECOND_EMAIL, OWNER_PHONE, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TIP_ENCRYPTION_KEY,
   TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, PHONE_CODE_SECRET, MESSAGGIO_LOGIN, MESSAGGIO_SMS_SENDER, MESSAGGIO_VIBER_SENDER,
   TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, TELEGRAM_WEBHOOK_SECRET, RESEND_API_KEY, BOOKING_EMAIL_FROM, BOOKINGS_ENABLED,
+  DOCUMENT_ENCRYPTION_KEY, DOCUMENT_SOFFICE,
 } = process.env;
 if (!TAP_PUBLIC_ORIGIN?.trim() || !TAP_DATA_DIR?.trim()) {
   throw new Error('Set TAP_PUBLIC_ORIGIN and TAP_DATA_DIR.');
@@ -33,6 +36,8 @@ db.exec('PRAGMA journal_mode=WAL;');
 const env = {
   DB: databaseBinding(db), BUCKET: photoBucket(photos), SELF_HOSTED: true,
   OWNER_EMAIL, OWNER_SECOND_EMAIL, OWNER_PHONE, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, TIP_ENCRYPTION_KEY,
+  DOCUMENT_ENCRYPTION_KEY: documentKey(resolve(folder, 'documents.key'), DOCUMENT_ENCRYPTION_KEY, TIP_ENCRYPTION_KEY),
+  DOCUMENT_PDF: await makeDocumentPdf(DOCUMENT_SOFFICE),
   TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, PHONE_CODE_SECRET, MESSAGGIO_LOGIN, MESSAGGIO_SMS_SENDER, MESSAGGIO_VIBER_SENDER,
   TAP_PUBLIC_ORIGIN: publicUrl.origin, TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, TELEGRAM_WEBHOOK_SECRET, RESEND_API_KEY, BOOKING_EMAIL_FROM, BOOKINGS_ENABLED,
 };

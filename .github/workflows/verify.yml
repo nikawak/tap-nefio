@@ -26,7 +26,9 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
+      - run: npm ci
       - run: node --test
+      - run: npm run build
 
   deploy:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && vars.HOSTER_AUTO_DEPLOY == 'true'))
@@ -67,6 +69,7 @@ jobs:
           if [ "$OPERATION" = check ]; then
             ssh "${ssh_options[@]}" h222736@vh171.hoster.by check < /dev/null
           else
+            npm ci
             node scripts/deploy/pack.mjs "$ssh_dir/release.gz"
             ssh "${ssh_options[@]}" h222736@vh171.hoster.by "publish $GITHUB_SHA" < "$ssh_dir/release.gz"
           fi

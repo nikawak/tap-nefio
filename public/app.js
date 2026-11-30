@@ -13,6 +13,7 @@ const state = { data: null, user: null, days: 7, showAccount: false, mobileNav: 
   details: null, loadError: '', statsFailed: false, passwordAvailable: false, feedbackQuery: { status: '', rating: '', sort: 'recent', page: 1 },
   bookingsQuery: { status: '', page: 1 }, bookingSummary: null, bookingsEnabled: false };
 let activeLoad;
+let documentsPanel;
 let bookingSummaryLoading = false;
 const page = JSON.parse(document.querySelector('#page-data').textContent);
 const svg = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/assets/icons.svg#${name}"/></svg>`;
@@ -98,6 +99,7 @@ async function api(path, options = {}) {
 function route() {
   const [, , root, slug, tab] = location.pathname.split('/');
   const section = visibleNavigation().find(([name]) => name === root);
+  if (root === 'documents' && section) return { name: root, title: section[1], ...(documentsPanel?.route(slug, tab) || { tab: 'overview' }) };
   if (root === 'sites' && slug) return { name: 'detail', title: state.details?.site?.name || 'Мини-сайт', slug,
     tab: !tab || tab === 'menu' || tab === 'services' ? 'catalog' : tab };
   if (section) {
@@ -114,8 +116,10 @@ const navigation = [
   ['feedback', 'Отзывы', 'star', '/admin/feedback'],
   ['tips', 'Чаевые', 'wallet', '/admin/tips'],
   ['analytics', 'Аналитика', 'bars', '/admin/analytics'],
+  ['documents', 'Документы', 'services', '/admin/documents'],
 ];
-const visibleNavigation = () => state.bookingsEnabled ? navigation : navigation.filter(([name]) => name !== 'bookings');
+const visibleNavigation = () => navigation.filter(([name]) => (name !== 'bookings' || state.bookingsEnabled) &&
+  (name !== 'documents' || state.user?.role === 'owner'));
 const isNotificationPage = (path) => path === '/admin/feedback' || (state.bookingsEnabled && path === '/admin/bookings');
 
 const bookingCount = (pending) => pending > 99 ? '99+' : nf.format(pending);
@@ -1650,6 +1654,24 @@ async function load() {
   state.statsFailed = false;
   render();
 
+  if (current.name === 'documents') {
+    try {
+      if (!documentsPanel) {
+        const { createDocumentPanel, documentRoute } = await import('./documents.js');
+        documentsPanel = { ...createDocumentPanel({ api, navigate, load, showModal, modal, toast, currentRoute: route }), route: documentRoute };
+      }
+      const data = await documentsPanel.load(route(), signal);
+      if (signal.aborted) return;
+      state.data = data;
+    } catch (error) {
+      if (signal.aborted) return;
+      state.loadError = error.message;
+    }
+    render();
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    return;
+  }
+
   if (['sites', 'detail', 'feedback', 'bookings', 'tips'].includes(current.name)) {
     const path = current.name === 'detail' ? '/api/sites/' + current.slug : '/api/sites';
     const reports = {
@@ -1705,6 +1727,7 @@ function render() {
       overview: () => overviewContent(data), analytics: () => analyticsContent(data), sites: () => sitesContent(data),
       feedback: () => feedbackContent(data.report, data.sites), bookings: () => bookingsContent(data.report, data.sites),
       tips: () => tipsContent({ sites: data.sites, ...data.report }),
+      documents: () => documentsPanel.content(current, data),
     }[current.name]();
   }
   clearPhotoPreviews(app);
@@ -2029,6 +2052,8 @@ async function publishMenuDraft(slug) {
 }
 
 async function onClick(event) {
+  const documentAction = event.target.closest('[data-doc-action]');
+  if (documentAction && route().name === 'documents') return documentsPanel?.onClick(documentAction, route(), state.data);
   const clearPhoto = event.target.closest('[data-clear-photo]');
   if (clearPhoto) {
     selectPhoto(clearPhoto.closest('[data-photo-editor]'), null);
@@ -2238,6 +2263,7 @@ async function onClick(event) {
 
 async function onSubmit(event) {
   const form = event.target;
+  if (form.dataset.docForm && route().name === 'documents') return documentsPanel?.onSubmit(event, form, state.data);
   if (form.id === 'feedbackFilters') {
     event.preventDefault();
     const { site, ...filters } = Object.fromEntries(new FormData(form));
@@ -2446,6 +2472,7 @@ async function start() {
     document.addEventListener('keydown', sortWithKeyboard);
     document.addEventListener('change', (event) => {
       const input = event.target;
+      if (input.form?.dataset.docForm) return documentsPanel?.onChange(event);
       if (input.id === 'period') { state.days = Number(input.value); load(); }
       if (input.id === 'siteFilter') { setReportSite(input.value); load(); }
       if (input.matches('[data-site-toggle]')) updateSiteOptionFields(input);
@@ -2456,6 +2483,7 @@ async function start() {
       if (input.matches('[data-remove-photo], [data-photo-link]')) updatePhotoPreview(editor);
     });
     document.addEventListener('input', (event) => {
+      if (event.target.form?.dataset.docForm) return documentsPanel?.onInput(event);
       if (event.target.id !== 'siteSearch') return;
       const value = event.target.value.trim().toLowerCase();
       const sites = state.data.sites.filter((site) => (site.name + ' ' + site.slug + ' ' + site.type).toLowerCase().includes(value));

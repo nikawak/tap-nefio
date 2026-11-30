@@ -7,6 +7,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 const backupDay = /^\d{4}-\d{2}-\d{2}$/;
 const backupStage = /^\.pending-[A-Za-z0-9]+$/;
 const photoKey = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(jpg|png|webp)$/;
+const documentKey = /^private-doc-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const dayMs = 86400000;
 const retention = 7;
 const statIfPresent = (path) => stat(path).catch((error) => {
@@ -27,7 +28,7 @@ async function retainBackups(folder, now) {
   }
 }
 
-function snapshotPhotos(databasePath, snapshotPath) {
+function snapshotFiles(databasePath, snapshotPath) {
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
     database.exec('PRAGMA busy_timeout=5000');
@@ -39,11 +40,16 @@ function snapshotPhotos(databasePath, snapshotPath) {
   const snapshot = new DatabaseSync(snapshotPath, { readOnly: true });
   try {
     if (snapshot.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error('Invalid SQLite snapshot.');
-    const keys = snapshot.prepare(`SELECT photo_key AS key FROM items WHERE photo_key IS NOT NULL AND photo_key <> ''
+    const photos = snapshot.prepare(`SELECT photo_key AS key FROM items WHERE photo_key IS NOT NULL AND photo_key <> ''
       UNION SELECT logo_key FROM sites WHERE logo_key IS NOT NULL AND logo_key <> ''
       UNION SELECT cover_key FROM sites WHERE cover_key IS NOT NULL AND cover_key <> ''`).all().map(({ key }) => key);
-    if (keys.some((key) => !photoKey.test(key))) throw new Error('Invalid photo key in snapshot.');
-    return keys;
+    if (photos.some((key) => !photoKey.test(key))) throw new Error('Invalid photo key in snapshot.');
+    const documents = snapshot.prepare("SELECT 1 FROM sqlite_schema WHERE name='doc_template_versions'").get()
+      ? snapshot.prepare(`SELECT file_key AS key FROM doc_template_versions UNION SELECT file_key FROM doc_versions UNION SELECT file_key FROM doc_version_pdfs
+        UNION SELECT file_key FROM doc_signed_files UNION SELECT receipt_file FROM doc_payments WHERE receipt_file IS NOT NULL`).all().map(({ key }) => key)
+      : [];
+    if (documents.some((key) => !documentKey.test(key))) throw new Error('Invalid document key in snapshot.');
+    return [...photos, ...documents];
   } finally {
     snapshot.close();
   }
@@ -59,7 +65,7 @@ export async function createBackup(dataDir, backupDir, now = new Date()) {
   const stage = await mkdtemp(join(folder, '.pending-'));
   try {
     const photos = join(stage, 'menu-photos');
-    const keys = snapshotPhotos(join(dataDir, 'tap.sqlite'), join(stage, 'tap.sqlite'));
+    const keys = snapshotFiles(join(dataDir, 'tap.sqlite'), join(stage, 'tap.sqlite'));
     await mkdir(photos, { mode: 0o700 });
     for (const key of keys) await copyFile(join(dataDir, 'menu-photos', key), join(photos, key), constants.COPYFILE_FICLONE);
     try {

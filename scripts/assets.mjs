@@ -13,6 +13,10 @@ const types = {
   'calculator.js': 'text/javascript; charset=utf-8',
   'order-pricing.js': 'text/javascript; charset=utf-8',
   'app.js': 'text/javascript; charset=utf-8',
+  'documents.js': 'text/javascript; charset=utf-8',
+  'documents.css': 'text/css; charset=utf-8',
+  'document-preview.css': 'text/css; charset=utf-8',
+  'document-print.js': 'text/javascript; charset=utf-8',
   'icons.svg': 'image/svg+xml',
   'styles.css': 'text/css; charset=utf-8',
   'menu-template.json': 'application/json; charset=utf-8',
@@ -42,7 +46,8 @@ export function readAssets() {
     assets[name].text = assets[name].text.replace('./page-motion.js', './page-motion.js?v=' + version('page-motion.js'));
   }
   assets['calculator.js'].text = assets['calculator.js'].text.replace('./order-pricing.js', './order-pricing.js?v=' + version('order-pricing.js'));
-  for (const name of ['app.js', 'styles.css', 'about.css', 'about.js', 'calculator.css', 'calculator.js']) {
+  assets['app.js'].text = assets['app.js'].text.replace('./documents.js', './documents.js?v=' + version('documents.js'));
+  for (const name of ['app.js', 'styles.css', 'documents.css', 'about.css', 'about.js', 'calculator.css', 'calculator.js']) {
     const path = '/assets/' + name;
     const versionedPath = path + '?v=' + version(name);
     for (const page of ['index.html', 'about.html', 'calculator.html']) {

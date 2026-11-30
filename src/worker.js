@@ -3,6 +3,7 @@ import {
 } from './telegram-notifications.js';
 import { bookingEmailReady, deliverBookingEmails } from './booking-email.js';
 import { bookingsEnabled } from './features.js';
+import { documentsAPI } from './documents.js';
 
 const actionColumns = { maps: 'maps_url', telegram: 'telegram_url', instagram: 'instagram_url', vk: 'vk_url' };
 const contactColumns = Object.values(actionColumns);
@@ -1685,6 +1686,7 @@ async function api(request, url, env) {
   if (!['GET', 'HEAD'].includes(method)) {
     if (request.headers.get('origin') !== url.origin) fail(403, 'Откройте панель и повторите действие.');
   }
+  if (/^\/api\/documents(?:\/|$)/.test(url.pathname)) return documentsAPI(request, url, env, user, { body, readBodyBytes, json });
   if (url.pathname === '/api/password') return passwordSettings(request, url, env, user, user.email);
   const adminPassword = url.pathname.match(/^\/api\/sites\/([a-z0-9-]+)\/admins\/([^/]+)\/password$/);
   if (adminPassword) {
@@ -2156,6 +2158,10 @@ export function createApp(assets) {
         }
         if (path === '/calculator' || path === '/calculator/') return htmlResponse(request.method === 'HEAD' ? null : assets['calculator.html'].text);
         const legacySection = path.match(/^\/admin\/sites\/([a-z0-9-]+)\/(bookings|feedback|analytics|tips)\/?$/);
+        if (/^\/admin\/documents(?:\/|$)/.test(path)) {
+          const user = await actor(request, env);
+          if (user && user.role !== 'owner') return redirect('/admin');
+        }
         if (!bookingsEnabled(env) && (legacySection?.[2] === 'bookings' || /^\/admin\/bookings(?:\/|$)/.test(path))) return redirect('/admin');
         if (legacySection) return redirect('/admin/' + legacySection[2] + '?site=' + legacySection[1]);
         if ((path === '/' && !url.searchParams.has('nfc')) || path === '/admin' || path.startsWith('/admin/')) {

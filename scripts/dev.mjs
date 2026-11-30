@@ -4,6 +4,8 @@ import { createApp } from '../src/worker.js';
 import { readAssets } from './assets.mjs';
 import { seedDemo } from './demo.mjs';
 import { databaseBinding, nodeServer, openDatabase, photoBucket } from './node-runtime.mjs';
+import { makeDocumentPdf } from './document-pdf.mjs';
+import { documentKey } from './document-key.mjs';
 
 const folder = new URL('../.data/', import.meta.url);
 const photosFolder = new URL('menu-photos/', folder);
@@ -16,6 +18,8 @@ seedDemo(db);
 const env = {
   DB: databaseBinding(db), BUCKET: photoBucket(memoryOnly ? null : fileURLToPath(photosFolder)),
   DEMO_MODE: true, TIP_ENCRYPTION_KEY: process.env.TIP_ENCRYPTION_KEY, BOOKINGS_ENABLED: process.env.BOOKINGS_ENABLED,
+  DOCUMENT_ENCRYPTION_KEY: documentKey(memoryOnly ? null : new URL('demo-documents.key', folder), process.env.DOCUMENT_ENCRYPTION_KEY),
+  DOCUMENT_PDF: await makeDocumentPdf(process.env.DOCUMENT_SOFFICE),
 };
 const port = Number(process.env.PORT || 4173);
 nodeServer(() => createApp(readAssets()), env, (request) => 'http://' + request.headers.host)

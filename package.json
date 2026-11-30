@@ -4,10 +4,21 @@
   "private": true,
   "type": "module",
   "main": "scripts/server.mjs",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/server.mjs"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "docxtemplater": "3.71.1",
+    "lodash": "4.18.1",
+    "pizzip": "3.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
