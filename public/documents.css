@@ -12,6 +12,7 @@
 .doc-panel > :not(:first-child) { margin-top: .75rem; }
 .doc-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; }
 .doc-actions .button { overflow-wrap: anywhere; text-align: center; }
+.doc-actions .doc-delete-action { color: var(--negative); }
 .doc-actions .button:disabled { opacity: .46; cursor: default; }
 .doc-filter { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); align-items: end; padding: .85rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--control); }
 .doc-filter-actions { display: flex; flex-wrap: wrap; gap: .4rem; }

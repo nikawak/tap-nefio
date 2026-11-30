@@ -102,7 +102,7 @@ export async function saveExecutor(db, store, user, input, onlyNew = false) {
   ];
 }
 
-export function filters(params) {
+export function filters(params, deleted = false) {
   const from = dateValue(params.get('from'), 'С даты');
   const to = dateValue(params.get('to'), 'По дату');
   if (from && to && from > to) fail(400, 'Начальная дата должна быть раньше конечной.');
@@ -111,16 +111,18 @@ export function filters(params) {
   if (status && !Object.hasOwn(statuses, status)) fail(400, 'Выберите существующий статус.');
   if (customer && !identifier.test(customer)) fail(400, 'Выберите существующего контрагента.');
   const date = (field) => ({ sql: `(?='' OR ${field}>=?) AND (?='' OR ${field}<=?)`, args: [from, from, to, to] });
-  return { base: { sql: "(?='' OR d.status=?) AND (?='' OR d.customer_id=?)", args: [status, status, customer, customer] }, date, customer };
+  const visibility = deleted ? 'd.deleted_at IS NOT NULL' : 'd.deleted_at IS NULL';
+  return { base: { sql: visibility + " AND (?='' OR d.status=?) AND (?='' OR d.customer_id=?)", args: [status, status, customer, customer] }, date, customer };
 }
 
 export async function findDeals(db, params) {
-  const { base, date } = filters(params);
+  const deleted = params.get('deleted') === '1';
+  const { base, date } = filters(params, deleted);
   const range = date('d.contract_date');
   const page = pageNumber(params);
-  const rows = await all(db, `SELECT ${dealSelect} FROM doc_deals d JOIN doc_customers c ON c.id=d.customer_id LEFT JOIN sites s ON s.id=d.site_id
+  const rows = await all(db, `SELECT ${dealSelect},d.deleted_at FROM doc_deals d JOIN doc_customers c ON c.id=d.customer_id LEFT JOIN sites s ON s.id=d.site_id
     WHERE ${base.sql} AND ${range.sql} ORDER BY d.updated_at DESC,d.id LIMIT 31 OFFSET ?`, ...base.args, ...range.args, (page - 1) * 30);
-  return { items: rows.slice(0, 30), page, more: rows.length > 30 };
+  return { items: rows.slice(0, 30), page, more: rows.length > 30, deleted };
 }
 
 export async function dealOverview(db, params) {
@@ -160,6 +162,28 @@ export async function basicDeal(db, store, id, publicOrigin) {
   return { ...row, details: data, services, site_url: slug ? publicOrigin + '/' + slug : '' };
 }
 
+export function activeDeal(row) {
+  if (row.deleted_at) fail(409, 'Сделка удалена. Восстановите её, чтобы внести изменения.');
+  return row;
+}
+
+export async function changeDealDeletion(db, user, id, input, deleted) {
+  if (deleted && input.confirmed !== true) fail(400, 'Подтвердите удаление сделки.');
+  const current = await mustFind(q(db, 'SELECT revision,deleted_at FROM doc_deals WHERE id=?', id), 'Сделка');
+  if (revision(input.revision) !== current.revision) fail(409, editConflict);
+  if (Boolean(current.deleted_at) === deleted) return { ok: true };
+  const write = token();
+  const now = timestamp();
+  const result = await db.batch([
+    q(db, 'UPDATE doc_deals SET deleted_at=?,updated_at=?,write_id=?,revision=revision+1 WHERE id=? AND revision=?',
+      deleted ? now : null, now, write, id, input.revision),
+    audit(db, user, deleted ? 'deal_deleted' : 'deal_restored', { deal: id,
+      guard: { sql: 'SELECT 1 FROM doc_deals WHERE id=? AND write_id=?', values: [id, write] } }),
+  ]);
+  if (!changed(result[0])) fail(409, editConflict);
+  return { ok: true };
+}
+
 export async function saveDeal(db, store, user, input, id = null) {
   const name = str(input.name, 'Название сделки', 250, true);
   if (!currencies.includes(input.currency)) fail(400, 'Выберите валюту.');
@@ -183,7 +207,7 @@ export async function saveDeal(db, store, user, input, id = null) {
   const dealId = id || createId(input.request_id);
   const write = token();
   const encrypted = await store.seal(data, 'deal:' + dealId);
-  const current = id ? await mustFind(q(db, 'SELECT customer_id,site_id,currency,revision FROM doc_deals WHERE id=?', id), 'Сделка') : null;
+  const current = id ? activeDeal(await mustFind(q(db, 'SELECT customer_id,site_id,currency,revision,deleted_at FROM doc_deals WHERE id=?', id), 'Сделка')) : null;
   const account = await mustFind(q(db, 'SELECT archived FROM doc_customers WHERE id=?', customer), 'Контрагент');
   if (account.archived && current?.customer_id !== customer) fail(400, 'Восстановите контрагента из архива или выберите действующего.');
   if (site && (current?.customer_id !== customer || current.site_id !== site) &&
@@ -197,7 +221,7 @@ export async function saveDeal(db, store, user, input, id = null) {
   const args = [customer, site, name, input.currency, discount, total, contractDate, due, encrypted, timestamp(), write];
   const identityGuard = changesIdentity ? ' AND NOT EXISTS (SELECT 1 FROM doc_records WHERE deal_id=doc_deals.id) AND NOT EXISTS (SELECT 1 FROM doc_payments WHERE deal_id=doc_deals.id)' : '';
   const result = await db.batch([
-    id ? q(db, 'UPDATE doc_deals SET customer_id=?,site_id=?,name=?,currency=?,discount_minor=?,total_minor=?,contract_date=?,due_date=?,details=?,updated_at=?,write_id=?,revision=revision+1 WHERE id=? AND revision=?' + identityGuard,
+    id ? q(db, 'UPDATE doc_deals SET customer_id=?,site_id=?,name=?,currency=?,discount_minor=?,total_minor=?,contract_date=?,due_date=?,details=?,updated_at=?,write_id=?,revision=revision+1 WHERE id=? AND revision=? AND deleted_at IS NULL' + identityGuard,
       ...args, id, input.revision)
       : q(db, "INSERT INTO doc_deals (customer_id,site_id,name,currency,discount_minor,total_minor,contract_date,due_date,details,updated_at,write_id,id,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'lead') ON CONFLICT(id) DO NOTHING", ...args, dealId),
     q(db, `DELETE FROM doc_services WHERE deal_id=? AND EXISTS (${guard.sql})`, dealId, ...guard.values),
@@ -213,7 +237,7 @@ export async function saveDeal(db, store, user, input, id = null) {
 
 export async function changeStatus(db, user, id, input) {
   if (!Object.hasOwn(statuses, input.status)) fail(400, 'Выберите статус сделки.');
-  const current = await mustFind(q(db, 'SELECT status,revision FROM doc_deals WHERE id=?', id), 'Сделка');
+  const current = activeDeal(await mustFind(q(db, 'SELECT status,revision,deleted_at FROM doc_deals WHERE id=?', id), 'Сделка'));
   if (revision(input.revision) !== current.revision) fail(409, editConflict);
   if (current.status === input.status) return { ok: true };
   if (['contract_signed','act_signed','paid'].includes(input.status) && input.confirmed !== true) fail(400, 'Подтвердите изменение статуса.');
@@ -223,7 +247,7 @@ export async function changeStatus(db, user, id, input) {
     signed_date=CASE WHEN ?=1 THEN COALESCE(signed_date,?) ELSE signed_date END,
     signed_total_minor=CASE WHEN ?=1 THEN COALESCE(signed_total_minor,(SELECT total_minor FROM doc_records WHERE deal_id=? AND type='contract'),total_minor) ELSE signed_total_minor END,
     signed_currency=CASE WHEN ?=1 THEN COALESCE(signed_currency,(SELECT currency FROM doc_records WHERE deal_id=? AND type='contract'),currency) ELSE signed_currency END
-    WHERE id=? AND revision=?`, input.status, timestamp(), write, Number(signed), dateKey(), Number(signed), id, Number(signed), id, id, input.revision);
+    WHERE id=? AND revision=? AND deleted_at IS NULL`, input.status, timestamp(), write, Number(signed), dateKey(), Number(signed), id, Number(signed), id, id, input.revision);
   const result = await db.batch([amounts, audit(db, user, 'status_changed', { deal: id, from: current.status, to: input.status,
     guard: { sql: 'SELECT 1 FROM doc_deals WHERE id=? AND write_id=?', values: [id, write] } })]);
   if (!changed(result[0])) fail(409, editConflict);

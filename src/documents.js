@@ -1,6 +1,6 @@
 import { currencies, customerFields, customerTypes, dateKey, dateValue, defaults, dealFields, documentFields, documentTypes,
   executorFields, fail, scaled, serviceVariables, statuses, str, templateData, variables } from './document-data.js';
-import { archiveCustomer, basicDeal, changeStatus, customerById, dealOverview, displayedSites, executorProfile, findCustomers,
+import { activeDeal, archiveCustomer, basicDeal, changeDealDeletion, changeStatus, customerById, dealOverview, displayedSites, executorProfile, findCustomers,
   findDeals, saveCustomer, saveDeal, saveExecutor } from './document-deals.js';
 import { all, audit, changed, documentStore, identifier, mustFind, q, timestamp, token } from './document-store.js';
 import { attachment, checkRequired, docxMime, escapeHtml, fileLimit, inspectTemplate, previewDocx, renderDocx, zipFiles } from './document-template.js';
@@ -138,6 +138,7 @@ async function generate(db, store, user, id, input, origin) {
     q(db, 'SELECT v.* FROM doc_templates t JOIN doc_template_versions v ON v.id=t.active_version WHERE t.type=?', type).first(),
     executorProfile(db, store), dealDocuments(db, id),
   ]);
+  activeDeal(deal);
   if (!template) fail(422, 'Активируйте DOCX-шаблон во вкладке «Шаблоны».');
   if (['contract', 'invoice'].includes(type) && documents.some(item => item.type === type)) fail(409, 'Документ уже создан. Откройте его в карточке сделки.');
   const contract = documents.find(item => item.type === 'contract');
@@ -160,7 +161,7 @@ async function generate(db, store, user, id, input, origin) {
     const snapshot = await store.seal({ variables: variablesForDoc, deal, customer, executor }, 'snapshot:' + documentId);
     const result = await db.batch([
       q(db, `INSERT INTO doc_records (id,deal_id,type,number,contract_id,total_minor,currency,due_date,contract_date,document_date,template_id,snapshot,created_at)
-        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? FROM doc_deals WHERE id=? AND revision=?
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? FROM doc_deals WHERE id=? AND revision=? AND deleted_at IS NULL
         ON CONFLICT DO NOTHING`, documentId, id, type, number, contract?.id ?? null, deal.total_minor, deal.currency, deal.due_date,
       contract?.contract_date || deal.contract_date, today, template.id, snapshot, timestamp(), id, deal.revision),
       q(db, 'INSERT INTO doc_versions (id,document_id,file_key,created_at,actor) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM doc_records WHERE id=? AND snapshot=?)',
@@ -183,15 +184,17 @@ async function generate(db, store, user, id, input, origin) {
 
 async function regenerate(db, store, user, id, input) {
   const versionId = input.request_id ? idValue(input.request_id) : token();
-  const doc = await mustFind(q(db, `SELECT d.*,t.file_key FROM doc_records d JOIN doc_template_versions t ON t.id=d.template_id WHERE d.id=?`, id), 'Документ');
+  const doc = activeDeal(await mustFind(q(db, `SELECT d.*,t.file_key,a.deleted_at FROM doc_records d JOIN doc_template_versions t ON t.id=d.template_id
+    JOIN doc_deals a ON a.id=d.deal_id WHERE d.id=?`, id), 'Документ'));
   const existing = await q(db, 'SELECT document_id FROM doc_versions WHERE id=?', versionId).first();
   if (existing?.document_id === id) return { id: versionId };
   if (existing) fail(409, 'Обновите страницу и повторите действие.');
   const [template, snapshot] = await Promise.all([store.get(doc.file_key), store.open(doc.snapshot, 'snapshot:' + id)]);
   const file = await store.put(renderDocx(template, snapshot.variables));
   const updates = await db.batch([
-    q(db, 'INSERT INTO doc_versions (id,document_id,file_key,created_at,actor) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
-      versionId, id, file, timestamp(), user.email),
+    q(db, `INSERT INTO doc_versions (id,document_id,file_key,created_at,actor) SELECT ?,?,?,?,?
+      FROM doc_deals WHERE id=? AND deleted_at IS NULL ON CONFLICT(id) DO NOTHING`,
+      versionId, id, file, timestamp(), user.email, doc.deal_id),
     audit(db, user, 'document_regenerated', { deal: doc.deal_id, entity: id,
       guard: { sql: 'SELECT 1 FROM doc_versions WHERE id=? AND file_key=?', values: [versionId, file] } }),
   ]);
@@ -203,7 +206,8 @@ async function regenerate(db, store, user, id, input) {
 }
 
 async function updateReceipt(db, store, user, id, form) {
-  const payment = await mustFind(q(db, 'SELECT id,deal_id,details FROM doc_payments WHERE id=?', id), 'Платёж');
+  const payment = activeDeal(await mustFind(q(db, `SELECT p.id,p.deal_id,p.details,d.deleted_at FROM doc_payments p
+    JOIN doc_deals d ON d.id=p.deal_id WHERE p.id=?`, id), 'Платёж'));
   const original = await store.open(payment.details, 'payment:' + id);
   const receiptNumber = str(form.get('receipt_number'), 'Идентификатор чека НПД', 200);
   const sent = form.get('receipt_sent') === '1';
@@ -216,7 +220,8 @@ async function updateReceipt(db, store, user, id, form) {
   }
   const result = await db.batch([
     q(db, `UPDATE doc_payments SET details=?,receipt_sent=?,receipt_file=COALESCE(?,receipt_file),receipt_type=COALESCE(?,receipt_type),receipt_name=COALESCE(?,receipt_name)
-      WHERE id=? AND details=?`, data, Number(sent), uploaded?.key ?? null, uploaded?.mime ?? null, uploaded?.name ?? null, id, payment.details),
+      WHERE id=? AND details=? AND EXISTS (SELECT 1 FROM doc_deals d WHERE d.id=doc_payments.deal_id AND d.deleted_at IS NULL)`,
+      data, Number(sent), uploaded?.key ?? null, uploaded?.mime ?? null, uploaded?.name ?? null, id, payment.details),
     audit(db, user, 'receipt_updated', { deal: payment.deal_id, entity: id,
       guard: { sql: 'SELECT 1 FROM doc_payments WHERE id=? AND details=?', values: [id, data] } }),
   ]);
@@ -232,7 +237,7 @@ async function addPayment(db, store, user, id, form) {
   const prior = await q(db, 'SELECT deal_id FROM doc_payments WHERE id=?', payment).first();
   if (prior?.deal_id === id) return { id: payment };
   if (prior) fail(409, 'Обновите форму платежа.');
-  const { currency } = await mustFind(q(db, 'SELECT currency FROM doc_deals WHERE id=?', id), 'Сделка');
+  const { currency } = activeDeal(await mustFind(q(db, 'SELECT currency,deleted_at FROM doc_deals WHERE id=?', id), 'Сделка'));
   const amount = scaled(form.get('amount'), 'Сумма оплаты');
   const day = dateValue(form.get('paid_on'), 'Дата оплаты', true);
   if (!amount || day > dateKey()) fail(400, 'Укажите положительную сумму и дату оплаты не позднее сегодняшней.');
@@ -248,7 +253,7 @@ async function addPayment(db, store, user, id, form) {
   }
   const results = await db.batch([
     q(db, `INSERT INTO doc_payments (id,deal_id,currency,amount_minor,paid_on,details,receipt_sent,receipt_file,receipt_name,receipt_type,created_at)
-      SELECT ?,?,?,?,?,?,?,?,?,?,? FROM doc_deals WHERE id=? AND currency=? ON CONFLICT(id) DO NOTHING`,
+      SELECT ?,?,?,?,?,?,?,?,?,?,? FROM doc_deals WHERE id=? AND currency=? AND deleted_at IS NULL ON CONFLICT(id) DO NOTHING`,
     payment, id, currency, amount, day, details, Number(receiptSent), receipt?.key ?? null, receipt?.name ?? null, receipt?.mime ?? null, timestamp(), id, currency),
     audit(db, user, 'payment_added', { deal: id, entity: payment, guard: { sql: 'SELECT 1 FROM doc_payments WHERE id=? AND details=?', values: [payment, details] } }),
   ]);
@@ -260,7 +265,8 @@ async function addPayment(db, store, user, id, form) {
 }
 
 async function addSigned(db, store, user, version, form) {
-  const doc = await mustFind(q(db, 'SELECT d.deal_id,d.id FROM doc_versions v JOIN doc_records d ON v.document_id=d.id WHERE v.id=?', version), 'Документ');
+  const doc = activeDeal(await mustFind(q(db, `SELECT d.deal_id,d.id,a.deleted_at FROM doc_versions v JOIN doc_records d ON v.document_id=d.id
+    JOIN doc_deals a ON a.id=d.deal_id WHERE v.id=?`, version), 'Документ'));
   const input = fileInput(form, 'file');
   const id = idValue(form.get('request_id') || token());
   const current = await q(db, 'SELECT version_id FROM doc_signed_files WHERE id=?', id).first();
@@ -270,8 +276,9 @@ async function addSigned(db, store, user, version, form) {
   const { name, mime } = await attachment(bytes, input.name);
   const file = await store.put(bytes);
   const results = await db.batch([
-    q(db, 'INSERT INTO doc_signed_files (id,version_id,file_key,original_name,mime_type,created_at,actor) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
-      id, version, file, name, mime, timestamp(), user.email),
+    q(db, `INSERT INTO doc_signed_files (id,version_id,file_key,original_name,mime_type,created_at,actor) SELECT ?,?,?,?,?,?,?
+      FROM doc_deals WHERE id=? AND deleted_at IS NULL ON CONFLICT(id) DO NOTHING`,
+      id, version, file, name, mime, timestamp(), user.email, doc.deal_id),
     audit(db, user, 'signed_uploaded', { deal: doc.deal_id, entity: doc.id,
       guard: { sql: 'SELECT 1 FROM doc_signed_files WHERE id=? AND file_key=?', values: [id, file] } }),
   ]);
@@ -292,7 +299,7 @@ async function documentsList(db, url) {
     v.id AS version,EXISTS(SELECT 1 FROM doc_version_pdfs p WHERE p.version_id=v.id) AS pdf
     FROM doc_records r JOIN doc_deals d ON d.id=r.deal_id LEFT JOIN doc_versions v ON v.id=
       (SELECT id FROM doc_versions WHERE document_id=r.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
-    WHERE (?='' OR r.type=?) AND (?='' OR instr(upper(r.number),?)>0) ORDER BY r.created_at DESC,r.rowid DESC LIMIT 31 OFFSET ?`,
+    WHERE d.deleted_at IS NULL AND (?='' OR r.type=?) AND (?='' OR instr(upper(r.number),?)>0) ORDER BY r.created_at DESC,r.rowid DESC LIMIT 31 OFFSET ?`,
   type, type, search, search, (page - 1) * 30);
   return { items: rows.slice(0, 30), page, more: rows.length > 30 };
 }
@@ -399,6 +406,8 @@ export async function documentsAPI(request, url, env, user, { body, readBodyByte
     if (!id && post) return json(await saveDeal(db, store, user, await input()), 201);
     if (id && !action && get) return json(await getDeal(db, store, idValue(id), origin));
     if (id && !action && put) return json(await saveDeal(db, store, user, await input(), idValue(id)));
+    if (id && !action && request.method === 'DELETE') return json(await changeDealDeletion(db, user, idValue(id), await input(), true));
+    if (action === 'restore' && !extra && put) return json(await changeDealDeletion(db, user, idValue(id), await input(), false));
     if (action === 'status' && !extra && put) return json(await changeStatus(db, user, idValue(id), await input()));
     if (action === 'documents' && !extra && post) return json(await generate(db, store, user, idValue(id), await input(), origin), 201);
     if (action === 'payments' && !extra && post) return json(await addPayment(db, store, user, idValue(id), await form()), 201);

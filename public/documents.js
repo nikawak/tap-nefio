@@ -3,6 +3,7 @@ const panel = '/admin/documents';
 const tabs = { overview: 'Обзор', customers: 'Контрагенты', deals: 'Сделки', records: 'Документы', templates: 'Шаблоны', executor: 'Реквизиты исполнителя' };
 const logLabels = {
   deal_created: 'Создана сделка', deal_updated: 'Сделка отредактирована', status_changed: 'Изменён статус',
+  deal_deleted: 'Сделка удалена', deal_restored: 'Сделка восстановлена',
   document_created: 'Сформирован документ', document_regenerated: 'Повторно сформирован документ', signed_uploaded: 'Загружен подписанный экземпляр',
   payment_added: 'Зафиксирована оплата', receipt_updated: 'Обновлён чек',
   customer_created: 'Создан контрагент', customer_updated: 'Обновлён контрагент', customer_archived: 'Контрагент архивирован',
@@ -18,13 +19,14 @@ const when = (value) => value ? dateTime.format(new Date(value)) : '—';
 const amount = (minor, currency) => numeric.format(minor / 100) + ' ' + currency;
 const amountInput = (minor) => minor == null ? '' : (minor / 100).toFixed(2);
 const href = (tab, id = '') => panel + (tab === 'overview' ? '' : '/' + tab) + (id ? '/' + id : '');
+const deletedDealsPath = href('deals') + '?deleted=1';
 const pageUrl = (tab, params) => href(tab) + (String(params) ? '?' + String(params) : '');
 const attr = (name, value) => value ? ` ${name}="${html(value)}"` : '';
 const link = (label, url, type = 'secondary', options = 'data-nav') => `<a class="button ${type}" href="${html(url)}" ${options}>${html(label)}</a>`;
 const action = (label, name, id = '', type = 'secondary', extra = '') => `<button class="button ${type}" type="button" data-doc-action="${name}"${attr('data-id', id)} ${extra}>${html(label)}</button>`;
 const alert = '<p class="form-error" data-doc-error role="alert"></p>';
-const submitButton = (label = 'Сохранить') => `<button class="button primary" type="submit">${html(label)}</button>`;
-const footer = (label) => alert + '<div class="form-footer"><button class="button secondary" type="button" data-action="close-dialog">Отмена</button>' + submitButton(label) + '</div>';
+const submitButton = (label = 'Сохранить', style = 'primary') => `<button class="button ${style}" type="submit">${html(label)}</button>`;
+const footer = (label, style) => alert + '<div class="form-footer"><button class="button secondary" type="button" data-action="close-dialog">Отмена</button>' + submitButton(label, style) + '</div>';
 const badge = (status, meta) => `<span class="doc-status" data-status="${html(status)}">${html(meta.statuses[status])}</span>`;
 const options = (values, selected) => Object.entries(values).map(([key, label]) => `<option value="${html(key)}" ${key === (selected ?? '') ? 'selected' : ''}>${html(label)}</option>`).join('');
 const formLayout = (content) => `<div class="form-grid doc-fields">${content}</div>`;
@@ -76,6 +78,8 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
     const report = ['overview','deals'].includes(tab);
     const customer = tab === 'customers';
     const search = customer || tab === 'records';
+    const deleted = tab === 'deals' && params.get('deleted') === '1';
+    const canReset = Array.from(params.keys()).some(key => key !== 'deleted');
     const activeFilters = ['from', 'to', 'status', 'customer'].filter(key => params.get(key)).length;
     const showReportFilters = activeFilters || !globalThis.matchMedia?.('(max-width: 720px)').matches;
     const form = `<form class="form-stack doc-filter ${report ? 'doc-filter-report' : 'doc-filter-search'}" data-doc-form="filter" data-tab="${tab}">${report ? [
@@ -87,8 +91,9 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
       { type: 'search', placeholder: customer ? 'Поиск по названию' : 'Поиск по номеру' }) : ''}
     ${tab === 'records' ? select('Тип документа', 'type', { '': 'Все типы', ...Object.fromEntries(Object.entries(meta.types).map(([key, item]) => [key, item.title])) }, params.get('type')) : ''}
     ${customer ? select('Записи', 'archived', { '': 'Действующие', 1: 'Архив' }, params.get('archived')) : ''}
+    ${deleted ? '<input type="hidden" name="deleted" value="1">' : ''}
     <div class="doc-filter-actions"><button class="button secondary" type="submit">${search ? 'Найти' : 'Применить'}</button>
-    ${params.size ? link('Сбросить', href(tab)) : ''}</div></form>`;
+    ${canReset ? link('Сбросить', deleted ? deletedDealsPath : href(tab)) : ''}</div></form>`;
     return report ? `<details class="doc-report-filters" ${showReportFilters ? 'open' : ''}><summary>Фильтры${activeFilters ? ` <span class="doc-filter-count">${activeFilters}</span>` : ''}</summary>${form}</details>` : form;
   }
 
@@ -106,7 +111,8 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
   function dealRows(items, meta) {
     return items.map(deal => row(`<a class="doc-record-link" href="${href('deals', deal.id)}" data-nav>${html(deal.name)}</a>`,
       [html(deal.customer_name), html(deal.site_name), html(date(deal.contract_date))].filter(Boolean).join(' · '),
-      badge(deal.status, meta) + `<strong>${html(amount(deal.total_minor, deal.currency))}</strong>`
+      (deal.deleted_at ? `<span class="doc-overdue">Удалена ${html(when(deal.deleted_at))}</span>` : badge(deal.status, meta))
+      + `<strong>${html(amount(deal.total_minor, deal.currency))}</strong>`
       + (deal.overdue ? '<span class="doc-overdue">Просрочка</span>' : ''))).join('');
   }
 
@@ -180,6 +186,13 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
 
   function dealPage(deal, meta) {
     const { customer, payments, documents, services } = deal;
+    if (deal.deleted_at) {
+      return `<div class="doc-stack">
+        <div class="doc-title"><div><a class="doc-record-link" href="${deletedDealsPath}" data-nav>Удалённые сделки</a>
+        <h1>${html(deal.name)}</h1><p class="doc-muted">${html(customer.name)} · Удалена ${html(when(deal.deleted_at))}</p></div>
+        <div class="doc-actions">${action('Восстановить сделку', 'restore-deal', '', 'primary')}</div></div>
+        </div>`;
+    }
     const active = new Set(meta.activeTemplates.map(item => item.type));
     const contract = documents.find(item => item.type === 'contract');
     const haveOnce = new Set(documents.filter(item => ['contract','invoice'].includes(item.type)).map(item => item.type));
@@ -201,7 +214,8 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
     return `<div class="doc-stack">
       <div class="doc-title"><div><a class="doc-record-link" href="${href('deals')}" data-nav>Все сделки</a><h1>${html(deal.name)}</h1>
       <div class="doc-actions">${badge(deal.status, meta)}<strong>${html(amount(deal.total_minor, deal.currency))}</strong></div></div>
-      <div class="doc-actions">${action('Изменить статус', 'status', '', 'secondary')}${action('Редактировать', 'edit-deal', '', 'primary')}</div></div>
+      <div class="doc-actions">${action('Изменить статус', 'status', '', 'secondary')}${action('Редактировать', 'edit-deal', '', 'primary')}
+      ${action('Удалить сделку', 'delete-deal', '', 'secondary doc-delete-action')}</div></div>
       <div class="doc-columns">
       ${section('Клиент', detailsList([['Контрагент', customer.name], ['Тип', meta.customerTypes[customer.kind]],
         ['Заведение', deal.site_name || customer.venue_name], ...Object.entries(customer.details).filter(([key]) => key !== 'notes').map(([key, value]) => [meta.customerFields[key]?.[0], value])]),
@@ -235,8 +249,9 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
     let markup;
     if (current.tab === 'overview') markup = overview(data, meta);
     if (current.tab === 'customers') markup = customers(data, meta);
-    if (current.tab === 'deals') markup = current.id ? dealPage(data, meta) : section('Сделки', filterForm('deals', meta) +
-      rows(dealRows(data.items, meta), 'Сделки по этому запросу не найдены.') + pagination('deals', data), action('Новая сделка', 'new-deal', '', 'primary'));
+    if (current.tab === 'deals') markup = current.id ? dealPage(data, meta) : section(data.deleted ? 'Удалённые сделки' : 'Сделки', filterForm('deals', meta) +
+      rows(dealRows(data.items, meta), data.deleted ? 'Удалённые сделки по этому запросу не найдены.' : 'Сделки по этому запросу не найдены.') + pagination('deals', data),
+      data.deleted ? link('Все сделки', href('deals')) : '<div class="doc-actions">' + link('Удалённые', deletedDealsPath) + action('Новая сделка', 'new-deal', '', 'primary') + '</div>');
     if (current.tab === 'records') markup = documentIndex(data, meta);
     if (current.tab === 'templates') markup = templatePage(data, meta);
     if (current.tab === 'executor') markup = executor(data, meta);
@@ -353,6 +368,15 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
         return;
       }
       if (name === 'edit-deal') return dealDialog(meta, data, data.customer);
+      if (name === 'delete-deal') return showModal('Удалить сделку', `<form class="form-stack" data-doc-form="delete-deal"
+        data-id="${html(data.id)}" data-revision="${html(data.revision)}">
+        <p>Сделка «${html(data.name)}» уйдёт из списка и статистики. Её можно будет восстановить из раздела «Удалённые».</p>
+        ${footer('Удалить сделку', 'danger-button')}</form>`);
+      if (name === 'restore-deal') {
+        trigger.disabled = true;
+        await call('/deals/' + data.id + '/restore', 'PUT', { revision: data.revision });
+        return save('Сделка восстановлена');
+      }
       if (name === 'add-service') {
         const services = trigger.form.querySelector('[data-doc-services]');
         if (services.children.length >= 50) return toast('Можно добавить до 50 услуг.', 'close');
@@ -453,6 +477,10 @@ export function createDocumentPanel({ api, navigate, load, showModal: openModal,
       if (name === 'status') {
         await call('/deals/' + id + '/status', 'PUT', { status: parsed.status, revision: Number(revision), confirmed: fields.has('confirmed') });
         return save('Статус обновлён');
+      }
+      if (name === 'delete-deal') {
+        await call('/deals/' + id, 'DELETE', { revision: Number(revision), confirmed: true });
+        return save('Сделка удалена', href('deals'));
       }
       if (name === 'executor') {
         await call('/executor', 'PUT', parsed);

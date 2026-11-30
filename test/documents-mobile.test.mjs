@@ -36,3 +36,22 @@ test('documents keep all six destinations and expose report filters on narrow sc
   globalThis.matchMedia = () => ({ matches: false });
   assert.match(render(), /<details class="doc-report-filters" open>/);
 });
+
+test('a deal card offers confirmed deletion and a deleted card offers restoration', async () => {
+  let modal;
+  const docs = createDocumentPanel({ showModal: (title, content) => { modal = { title, content }; } });
+  const current = { tab: 'deals', id: 'test-deal' };
+  const meta = { statuses, customerTypes: { person: 'Физическое лицо' }, customerFields: {}, dealFields: {}, activeTemplates: [], types: {} };
+  const deal = {
+    id: current.id, revision: 1, name: 'Пробная сделка', status: 'lead', total_minor: 0, currency: 'BYN',
+    customer: { name: 'Тестовый клиент', kind: 'person', details: {} },
+    details: {}, documents: [], services: [], actions: [], payments: [], paid_minor: 0, balance_minor: 0, discount_minor: 0,
+  };
+  assert.match(docs.content(current, { meta, data: deal }), /data-doc-action="delete-deal"/);
+  await docs.onClick({ dataset: { docAction: 'delete-deal' } }, current, { meta, data: deal });
+  assert.equal(modal.title, 'Удалить сделку');
+  assert.match(modal.content, /data-doc-form="delete-deal"[\s\S]*?class="button danger-button" type="submit"/);
+  const deleted = docs.content(current, { meta, data: { ...deal, deleted_at: '2026-12-01T04:00:00Z' } });
+  assert.match(deleted, /data-doc-action="restore-deal"/);
+  assert.doesNotMatch(deleted, /data-doc-action="delete-deal"/);
+});

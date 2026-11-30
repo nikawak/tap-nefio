@@ -199,6 +199,57 @@ test('access gates every document operation and the full deal stays consistent a
   } finally { db.close(); }
 });
 
+test('only the owner can delete a deal, and restoration brings back its documents and reports', async () => {
+  const app = application();
+  try {
+    const { request, req } = app;
+    const { deal, source } = await setup(app);
+    const keep = await request('/deals', 'POST', { ...source, name: 'Другая сделка' }, 201);
+    const path = '/deals/' + deal.id;
+    await request('/templates/contract', 'POST', multipart({}, fixtureDocx(p('{{contract_number}}'))), 201);
+    await request('/templates/invoice', 'POST', multipart({}, fixtureDocx(p('{{document_number}}'))), 201);
+    const contract = await request(path + '/documents', 'POST', { type: 'contract' }, 201);
+    await request(path + '/documents', 'POST', { type: 'invoice' }, 201);
+    await request(path + '/payments', 'POST', multipart({ amount: '50', paid_on: paymentDate, method: 'Перевод' }), 201);
+    const original = await request(path);
+    const initialReport = await request('/overview');
+    assert.equal(initialReport.invoices, 1);
+    assert.equal(initialReport.revenue[0].amount, 5000);
+    const confirm = { revision: original.revision, confirmed: true };
+    assert.equal((await req(path, 'DELETE', confirm, 'manager')).status, 403);
+    await request(path, 'DELETE', { revision: original.revision }, 400);
+    await request(path, 'DELETE', confirm);
+
+    const deleted = await request(path);
+    assert.ok(deleted.deleted_at);
+    assert.equal(deleted.actions[0].kind, 'deal_deleted');
+    assert.equal(deleted.paid_minor, original.paid_minor);
+    assert.deepEqual((await request('/deals')).items.map(item => item.id), [keep.id]);
+    assert.deepEqual((await request('/deals?deleted=1')).items.map(item => item.id), [deal.id]);
+    assert.equal((await request('/records')).items.length, 0);
+    const report = await request('/overview');
+    assert.equal(report.active, 1);
+    assert.equal(report.invoices, 0);
+    assert.equal(report.revenue.length, 0);
+    await request(path, 'PUT', { ...source, revision: deleted.revision }, 409);
+    await request(path + '/documents', 'POST', { type: 'contract' }, 409);
+    await request('/records/' + contract.id + '/regenerate', 'POST', {}, 409);
+    await request(path + '/payments', 'POST', multipart({ amount: '5', paid_on: paymentDate, method: 'Перевод' }), 409);
+    const version = original.documents.find(doc => doc.id === contract.id).versions[0].id;
+    assert.equal((await req('/versions/' + version + '/docx')).status, 200);
+
+    await request(path + '/restore', 'PUT', { revision: original.revision }, 409);
+    await request(path + '/restore', 'PUT', { revision: deleted.revision });
+    const restored = await request(path);
+    assert.equal(restored.deleted_at, null);
+    assert.equal(restored.actions[0].kind, 'deal_restored');
+    assert.deepEqual(restored.documents, original.documents);
+    assert.equal((await request('/deals?deleted=1')).items.length, 0);
+    assert.equal((await request('/records')).items.length, 2);
+    assert.equal((await request('/overview')).revenue[0].amount, 5000);
+  } finally { app.db.close(); }
+});
+
 test('document numbers remain unique when deals generate concurrently and support new formats', async () => {
   const app = application();
   try {
