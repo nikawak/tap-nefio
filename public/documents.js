@@ -30,11 +30,18 @@ const options = (values, selected) => Object.entries(values).map(([key, label]) 
 const formLayout = (content) => `<div class="form-grid doc-fields">${content}</div>`;
 const blank = (message) => `<p class="doc-empty">${html(message)}</p>`;
 const fileInput = (label = 'Файл', accept = '.docx,.pdf,.jpg,.jpeg,.png', required = true) => `<label>${label}<input type="file" name="file" accept="${accept}" ${required ? 'required' : ''}></label>`;
-const row = (title, subtitle, controls) => `<li class="doc-row"><div><strong>${title}</strong>${subtitle ? `<p>${subtitle}</p>` : ''}</div><div class="doc-actions">${controls || ''}</div></li>`;
+const row = (title, subtitle, controls) => `<li class="doc-row"><div><strong>${title}</strong>${subtitle ? `<p>${subtitle}</p>` : ''}</div>${controls ? `<div class="doc-actions">${controls}</div>` : ''}</li>`;
 const rows = (items, fallback) => items ? `<ul class="doc-rows">${items}</ul>` : blank(fallback);
 const section = (title, content, controls = '') => `<section class="panel doc-panel"><div class="doc-heading"><h2>${title}</h2>${controls}</div>${content}</section>`;
-const tabsMarkup = (active) => `<nav class="tabs doc-tabs" aria-label="Документы">${Object.entries(tabs).map(([tab, title]) =>
-  `<a class="${active === tab ? 'selected' : ''}" href="${href(tab)}" data-nav ${active === tab ? 'aria-current="page"' : ''}>${title}</a>`).join('')}</nav>`;
+function tabsMarkup(active) {
+  const links = Object.entries(tabs).map(([tab, title]) => {
+    const current = active === tab ? ' class="selected" aria-current="page"' : '';
+    const executor = tab === 'executor';
+    const label = executor ? '<span>Реквизиты<span class="doc-tab-extension"> исполнителя</span></span>' : title;
+    return `<a href="${href(tab)}" data-nav${current}${executor ? attr('aria-label', title) : ''}>${label}</a>`;
+  });
+  return `<nav class="tabs doc-tabs" aria-label="Документы">${links.join('')}</nav>`;
+}
 const input = ([label, max], name, value = '', opts = {}) => {
   const attributes = `name="${name}"${max ? ` maxlength="${max}"` : ''}${opts.required ? ' required' : ''}`;
   const control = opts.area || max > 500
@@ -50,8 +57,9 @@ export function documentRoute(tab, id) {
   return { tab: Object.hasOwn(tabs, tab) ? tab : 'overview', id: tab === 'deals' ? id : '' };
 }
 
-export function createDocumentPanel({ api, navigate, load, showModal, modal, toast, currentRoute }) {
+export function createDocumentPanel({ api, navigate, load, showModal: openModal, modal, toast, currentRoute }) {
   const call = (path, method, body) => api(base + path, { method, body });
+  const showModal = (title, content, wide = false) => openModal(title, content, wide ? 'doc-dialog wide' : 'doc-dialog');
   let dealCustomerRequest = 0;
   const here = () => currentRoute().name === 'documents';
   const save = async (label, destination) => {
@@ -68,7 +76,9 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
     const report = ['overview','deals'].includes(tab);
     const customer = tab === 'customers';
     const search = customer || tab === 'records';
-    return `<form class="form-stack doc-filter" data-doc-form="filter" data-tab="${tab}">${report ? [
+    const activeFilters = ['from', 'to', 'status', 'customer'].filter(key => params.get(key)).length;
+    const showReportFilters = activeFilters || !globalThis.matchMedia?.('(max-width: 720px)').matches;
+    const form = `<form class="form-stack doc-filter ${report ? 'doc-filter-report' : 'doc-filter-search'}" data-doc-form="filter" data-tab="${tab}">${report ? [
       input(['С даты', 10], 'from', params.get('from'), { type: 'date' }),
       input(['По дату', 10], 'to', params.get('to'), { type: 'date' }),
       select('Статус', 'status', { '': 'Все статусы', ...meta.statuses }, params.get('status')),
@@ -79,6 +89,7 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
     ${customer ? select('Записи', 'archived', { '': 'Действующие', 1: 'Архив' }, params.get('archived')) : ''}
     <div class="doc-filter-actions"><button class="button secondary" type="submit">${search ? 'Найти' : 'Применить'}</button>
     ${params.size ? link('Сбросить', href(tab)) : ''}</div></form>`;
+    return report ? `<details class="doc-report-filters" ${showReportFilters ? 'open' : ''}><summary>Фильтры${activeFilters ? ` <span class="doc-filter-count">${activeFilters}</span>` : ''}</summary>${form}</details>` : form;
   }
 
   function pagination(tab, data) {
@@ -100,16 +111,20 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
   }
 
   function overview(data, meta) {
-    const totals = (items) => items.length ? items.map(item => amount(item.amount, item.currency)).join(' · ') : amount(0, 'BYN');
+    const totals = (items) => (items.length ? items : [{ amount: 0, currency: 'BYN' }]).map(item =>
+      `<span class="doc-metric-amount">${html(numeric.format(item.amount / 100))} <small>${html(item.currency)}</small></span>`).join('');
     const metrics = [
-      ['Активные сделки', data.active], ['Завершённые сделки', data.completed], ['Контрагенты', data.customers],
-      ['Заключённые договоры', totals(data.signed)], ['Полученная выручка', totals(data.revenue)],
+      ['Заключённые договоры', totals(data.signed), '', true], ['Полученная выручка', totals(data.revenue), '', true],
+      ['Активные сделки', data.active], ['Завершённые сделки', data.completed],
       ['Неоплаченные счета', data.invoices, totals(data.outstanding)], ['Просроченные платежи', data.overdue],
-    ].map(([label, value, note]) => `<article class="panel metric"><span class="metric-head">${label}</span>
-      <strong class="metric-number">${html(value)}</strong>${note ? `<span class="metric-foot">${html(note)}</span>` : ''}</article>`).join('');
-    return `<div class="doc-stack">${filterForm('overview', meta)}<div class="metrics doc-metrics">${metrics}</div>
-      ${section('Сделки, требующие внимания', rows(dealRows(data.attention, meta), 'В выбранном периоде таких сделок нет.'), action('Новая сделка', 'new-deal', '', 'primary'))}
-      ${data.customers ? '' : section('Подготовка', '<div class="doc-actions">' + link('Реквизиты исполнителя', href('executor')) + link('Загрузить шаблоны', href('templates')) + action('Добавить контрагента', 'new-customer') + '</div>')}</div>`;
+      ['Контрагенты', data.customers],
+    ].map(([label, value, note, finance]) => `<article class="panel metric${finance ? ' doc-finance-metric' : ''}"><span class="metric-head">${label}</span>
+      <strong class="metric-number">${finance ? value : html(value)}</strong>${note ? `<span class="metric-foot">${note}</span>` : ''}</article>`).join('');
+    return `<div class="doc-stack"><header class="doc-title doc-overview-title"><h1>Обзор</h1>
+      ${action(data.customers ? 'Новая сделка' : 'Добавить контрагента', data.customers ? 'new-deal' : 'new-customer', '', 'primary')}</header>
+      ${filterForm('overview', meta)}<div class="metrics doc-metrics">${metrics}</div>
+      ${section('Сделки, требующие внимания', rows(dealRows(data.attention, meta), 'В выбранном периоде таких сделок нет.'))}
+      ${data.customers ? '' : section('Подготовка', '<div class="doc-actions">' + link('Реквизиты исполнителя', href('executor')) + link('Шаблоны', href('templates')) + '</div>')}</div>`;
   }
 
   function customers(data, meta) {
@@ -119,9 +134,9 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
     'Контрагенты по этому запросу не найдены.') + pagination('customers', data), action('Добавить контрагента', 'new-customer', '', 'primary'));
   }
 
-  function documentLinks(version, meta, compact = false, pdf = false) {
+  function documentLinks(version, meta, pdf = false) {
     const path = base + '/versions/' + version;
-    return link(compact ? 'Просмотр' : 'Предпросмотр и печать', path + '/preview', 'secondary', 'target="_blank" rel="noopener"') +
+    return link('Просмотр', path + '/preview', 'secondary', 'target="_blank" rel="noopener" aria-label="Предпросмотр и печать"') +
       link('DOCX', path + '/docx', 'secondary', 'download') + (meta.pdf || pdf ? link('PDF', path + '/pdf', 'secondary', 'download') : '');
   }
 
@@ -129,7 +144,7 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
     return section('Сформированные документы', filterForm('records', meta) + rows(data.items.map(item => row(
       `<a class="doc-record-link" href="${href('deals', item.deal_id)}#document-${item.id}" data-nav>${html(item.number)}</a>`,
       [meta.types[item.type].title, item.deal_name, when(item.created_at)].map(html).join(' · '),
-      item.version ? documentLinks(item.version, meta, true, item.pdf) : '')).join(''), 'Сформированные документы пока не найдены.') + pagination('records', data));
+      item.version ? documentLinks(item.version, meta, item.pdf) : '')).join(''), 'Сформированные документы пока не найдены.') + pagination('records', data));
   }
 
   function templatePage(data, meta) {
@@ -172,14 +187,17 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
       const reason = !active.has(type) ? 'Загрузите шаблон' : definition.linked && !contract ? 'Сначала создайте договор' : '';
       return action(definition.create, 'generate', type, type === 'contract' ? 'primary' : 'secondary', reason ? `disabled title="${reason}"` : '');
     }).join('');
+    const versionRow = (version, latest = false) => row(
+      (latest ? 'Последняя версия · ' : 'Версия от ') + html(when(version.created_at)), html(version.actor),
+      documentLinks(version.id, meta, version.pdf) + action('Подписанный файл', 'sign', version.id, 'secondary', 'aria-label="Загрузить подписанный документ"')
+      + version.signed.map(file => link(file.original_name, base + '/signed/' + file.id, 'secondary', 'download')).join(''));
     const docFiles = documents.map(doc => `<section class="doc-template doc-document" id="document-${doc.id}">
       <div><h3>${html(meta.types[doc.type].title)} <span>${html(doc.number)}</span></h3>
       <small>${html(date(doc.document_date))}${doc.contract_id ? ` · Договор <a class="doc-record-link" href="#document-${doc.contract_id}">${html(doc.contract_number)}</a>` : ''}</small></div>
       <div class="doc-actions">${action('Повторная генерация', 'regenerate', doc.id)}</div>
-      <div class="doc-full">${rows(doc.versions.map((version, index) => row(
-        index ? 'Версия от ' + html(when(version.created_at)) : 'Последняя версия · ' + html(when(version.created_at)), html(version.actor),
-        documentLinks(version.id, meta, false, version.pdf) + action('Загрузить подписанный документ', 'sign', version.id)
-        + version.signed.map(file => link(file.original_name, base + '/signed/' + file.id, 'secondary', 'download')).join(''))).join(''), '')}</div></section>`).join('');
+      ${doc.versions.length ? `<ul class="doc-rows doc-full">${versionRow(doc.versions[0], true)}</ul>` : ''}
+      ${doc.versions.length > 1 ? `<details class="doc-full doc-older-versions"><summary>Предыдущие версии (${doc.versions.length - 1})</summary>
+        <ul class="doc-rows">${doc.versions.slice(1).map(version => versionRow(version)).join('')}</ul></details>` : ''}</section>`).join('');
     return `<div class="doc-stack">
       <div class="doc-title"><div><a class="doc-record-link" href="${href('deals')}" data-nav>Все сделки</a><h1>${html(deal.name)}</h1>
       <div class="doc-actions">${badge(deal.status, meta)}<strong>${html(amount(deal.total_minor, deal.currency))}</strong></div></div>
@@ -241,7 +259,7 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
       ${alert}<div class="form-footer doc-form-footer">${item.id
         ? action(item.archived ? 'Восстановить' : 'В архив', 'archive', item.id, 'secondary', 'data-revision="' + item.revision + '" data-archived="' + item.archived + '"')
         : '<button type="submit" class="button secondary" value="deal">Сохранить и создать сделку</button>'}
-      ${submitButton()}</div></form>`, 'doc-dialog');
+      ${submitButton()}</div></form>`);
   }
 
   function servicesRow(item = {}) {
@@ -293,7 +311,7 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
         'hosting_period_genitive', data.hosting_period_genitive, { placeholder: 'Например, 3 лет' }))}</details>
       ${Object.entries(meta.documentFields).map(([type, definitions]) => `<details class="doc-form-details"><summary>${html(meta.types[type].title)}</summary>
         ${formLayout(fields(definitions, type === 'act' ? { ...data, site_url: undefined } : data, type === 'act' ? ['site_url'] : []))}</details>`).join('')}
-      ${input(meta.dealFields.notes, 'notes', data.notes)}${footer(deal.id ? 'Сохранить' : 'Сохранить черновик')}</form>`, 'doc-dialog wide');
+      ${input(meta.dealFields.notes, 'notes', data.notes)}${footer(deal.id ? 'Сохранить' : 'Сохранить черновик')}</form>`, true);
     updateTotal(modal.querySelector('form'));
   }
 
@@ -369,7 +387,7 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
       if (name === 'upload-template') return showModal(meta.types[id].title, `<form class="form-stack" data-doc-form="template" data-id="${id}">
         ${fileInput('Шаблон DOCX', '.docx')}${input(['Необязательные переменные через запятую', 4000], 'optional')}
         <p class="doc-muted">Используйте имена переменных без фигурных скобок. Проверка покажет поля, распознанные в файле.</p><div data-template-result></div>${alert}
-        <div class="form-footer"><button class="button secondary" type="submit" value="check">Проверить</button>${submitButton('Загрузить и активировать')}</div></form>`, 'doc-dialog');
+        <div class="form-footer"><button class="button secondary" type="submit" value="check">Проверить</button>${submitButton('Загрузить и активировать')}</div></form>`);
       if (name === 'import-templates') return showModal('Загрузить комплект NEFIO v3', `<form class="form-stack" data-doc-form="import">
         ${fileInput('Архив с семью оригиналами', '.zip')}<label class="check-label"><input type="checkbox" name="executor" value="1" checked>
         Заполнить реквизиты исполнителя из оригинала, если их ещё нет</label>
@@ -379,7 +397,7 @@ export function createDocumentPanel({ api, navigate, load, showModal, modal, toa
         const version = name === 'template-vars' && data.versions.find(item => item.id === id);
         return showModal('Переменные шаблона', `<div class="form-stack doc-variable-panel">
           ${version ? variableTable(Object.fromEntries(version.schema.used.map(key => [key, allVariables[key]])), version.schema.optional)
-            : '<p>Для табличной части поставьте <code>{{#services}}</code> в первой ячейке строки и <code>{{/services}}</code> в последней.</p>' + variableTable(allVariables)}</div>`, 'doc-dialog');
+            : '<p>Для табличной части поставьте <code>{{#services}}</code> в первой ячейке строки и <code>{{/services}}</code> в последней.</p>' + variableTable(allVariables)}</div>`);
       }
       if (name === 'restore-template') {
         const version = data.versions.find(item => item.id === id);
