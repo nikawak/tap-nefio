@@ -601,19 +601,28 @@ function guestInfoFields(data) {
   return { opening_hours: hours, wifi_name: wifiName, wifi_password: wifiPassword ?? null, show_hours, show_wifi };
 }
 
+function internationalPhone(value) {
+  const phone = value.replace(/[ ()-]/g, '');
+  return /^\+\d{7,15}$/.test(phone) ? phone : '';
+}
+
+function appointmentDestination(value) {
+  const phone = internationalPhone((value ?? '').replace(/^tel:/i, ''));
+  return phone ? `tel:${phone}` : httpsLink(value)?.href || '';
+}
+
 function guestContactFields(data) {
-  const phone = data.contact_phone === undefined ? null : field(data, 'contact_phone', 32).replace(/[ ()-]/g, '');
-  if (phone && !/^\+\d{7,15}$/.test(phone)) fail(400, 'Укажите телефон с кодом страны, начиная с +.');
-  const link = (key, label) => {
-    if (data[key] === undefined) return null;
-    const value = field(data, key, 2048);
-    if (!value) return '';
-    const url = httpsLink(value);
-    if (!url) fail(400, `Укажите полную HTTPS-ссылку ${label}.`);
-    return url.href;
-  };
-  return { contact_address: data.contact_address === undefined ? null : field(data, 'contact_address', 240), contact_phone: phone,
-    directions_url: link('directions_url', 'для маршрута'), appointment_url: link('appointment_url', 'для бронирования') };
+  const phone = data.contact_phone === undefined ? null : field(data, 'contact_phone', 32);
+  const number = phone && internationalPhone(phone);
+  if (phone && !number) fail(400, 'Укажите телефон с кодом страны, начиная с +.');
+  const directions = data.directions_url === undefined ? null : field(data, 'directions_url', 2048);
+  const directionsUrl = directions && httpsLink(directions)?.href;
+  if (directions && !directionsUrl) fail(400, 'Укажите полную HTTPS-ссылку для маршрута.');
+  const appointment = data.appointment_url === undefined ? null : field(data, 'appointment_url', 2048);
+  const appointmentUrl = appointment && appointmentDestination(appointment);
+  if (appointment && !appointmentUrl) fail(400, 'Укажите телефон для бронирования с кодом страны или полную HTTPS-ссылку.');
+  return { contact_address: data.contact_address === undefined ? null : field(data, 'contact_address', 240), contact_phone: number,
+    directions_url: directionsUrl, appointment_url: appointmentUrl };
 }
 
 function siteFields(data, site) {
@@ -723,7 +732,7 @@ function publicSiteFields(site, preview, includeBookings, catalog) {
     guest_order, guest_block_styles, hidden_links } = siteWithPhotos(site, preview, includeBookings);
   const image = (value) => (value.startsWith('/assets/') && !value.includes('\\') ? value : webLink(value)?.href) || '';
   const publicSite = { slug, name, type, theme, currency, catalog_label, logo_photo_url, cover_photo_url,
-    logo_url: image(logo_url), cover_url: image(cover_url), appointment_url: httpsLink(site.appointment_url)?.href || '' };
+    logo_url: image(logo_url), cover_url: image(cover_url), appointment_url: appointmentDestination(site.appointment_url) };
   if (catalog) return publicSite;
 
   const { description, guest_social_style, show_menu, show_reviews, show_hours, show_wifi, show_website,

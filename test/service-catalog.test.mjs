@@ -189,9 +189,20 @@ test('guest contacts and appointment links appear independently and older editor
   landing(services);
   assert.match(app.innerHTML, /href="https:\/\/booking\.example\.test\/venue".*Бронирование/);
   const basic = { name: 'Мока', type: 'Кофейня', theme: 'coffee', currency: 'BYN', status: 'live' };
+
+  assert.equal((await request('/api/sites/demo-contacts', 'PUT', { ...basic, appointment_url: 'tel:+2324' })).status, 400);
+  assert.equal((await request('/api/sites/demo-contacts', 'PUT', { ...basic, directions_url: 'tel:+375290000002' })).status, 400);
+  for (const appointment_url of ['+375 (29) 000-00-02', 'tel:+375290000002']) {
+    assert.equal((await request('/api/sites/demo-contacts', 'PUT', { ...basic, appointment_url })).status, 200);
+    for (const path of ['/demo-contacts', '/demo-contacts/catalog']) {
+      landing(await model(await request(path)));
+      assert.match(app.innerHTML, /href="tel:\+375290000002"><span>.*Бронирование/);
+    }
+  }
   assert.equal((await request('/api/sites/demo-contacts', 'PUT', basic)).status, 200);
   landing(await model(await request('/demo-contacts')));
   assert.match(app.innerHTML, /Позвонить/);
+  assert.match(app.innerHTML, /href="tel:\+375290000002"><span>.*Бронирование/);
   assert.equal((await request('/api/sites/demo-contacts', 'PUT', { ...basic, appointment_url: '', contact_phone: '' })).status, 200);
   landing(await model(await request('/demo-contacts')));
   assert.doesNotMatch(app.innerHTML, /Бронирование|Позвонить/);

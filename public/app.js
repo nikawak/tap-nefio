@@ -520,7 +520,7 @@ function siteForm(site = {}) {
       <label>Адрес заведения<input name="contact_address" maxlength="240" autocomplete="off" value="${value('contact_address')}"></label>
       <label>Телефон для гостей<input name="contact_phone" type="tel" maxlength="32" autocomplete="off" placeholder="+375…" value="${value('contact_phone')}"></label>
       <label>Ссылка для маршрута<input name="directions_url" type="url" maxlength="2048" placeholder="https://…" value="${value('directions_url')}"></label>
-      <label>Ссылка на сервис бронирования<input name="appointment_url" type="url" maxlength="2048" placeholder="https://…" value="${value('appointment_url')}"></label>
+      <label>Телефон или ссылка для бронирования<input name="appointment_url" maxlength="2048" placeholder="+375… или https://…" value="${html((site.appointment_url ?? '').replace(/^tel:/, ''))}"></label>
     </div>
     <p class="muted">Пустые поля скрыты на гостевой странице.</p>
   </fieldset>
@@ -937,7 +937,8 @@ function detailContent(current, bundle) {
 }
 
 function appointmentButton(url) {
-  return `<a class="public-button main-action" href="${html(url)}" target="_blank" rel="noopener noreferrer"><span>${svg('calendar')}Бронирование</span>${svg('external', 16)}</a>`;
+  const byPhone = url.startsWith('tel:');
+  return `<a class="public-button main-action" href="${html(url)}"${byPhone ? '' : ' target="_blank" rel="noopener noreferrer"'}><span>${svg(byPhone ? 'phone' : 'calendar')}Бронирование</span>${byPhone ? '' : svg('external', 16)}</a>`;
 }
 
 function guestOffer(site) {
