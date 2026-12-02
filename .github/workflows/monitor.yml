@@ -1,4 +1,4 @@
-name: Monitor Tap
+name: Monitor Nefio
 
 on:
   schedule:

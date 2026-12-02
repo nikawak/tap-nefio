@@ -23,7 +23,7 @@ function runPm2(command) {
 
 function pid() {
   const matches = runPm2('pid').trim().split(/\r?\n/).filter((line) => /^[1-9]\d*$/.test(line.trim()));
-  if (matches.length !== 1) throw new Error('Expected one running Tap process.');
+  if (matches.length !== 1) throw new Error('Expected one running Nefio process.');
   return matches[0].trim();
 }
 
@@ -38,7 +38,7 @@ async function waitForApp() {
     }
     await delay(500);
   }
-  throw new Error('Tap did not pass its health check.');
+  throw new Error('Nefio did not pass its health check.');
 }
 
 async function stageRelease(revision, stage) {
@@ -115,7 +115,7 @@ async function publish(revision) {
     }
     try {
       runPm2('restart');
-      if (pid() === previousPid) throw new Error('The previous Tap process is still running.');
+      if (pid() === previousPid) throw new Error('The previous Nefio process is still running.');
       await waitForApp();
     } catch (error) {
       pointApp(previous, stage);
@@ -134,7 +134,7 @@ const command = process.env.SSH_ORIGINAL_COMMAND ?? '';
 if (command === 'check') {
   pid();
   await waitForApp();
-  console.log('The Tap publisher can reach the managed app.');
+  console.log('The Nefio publisher can reach the managed app.');
 } else {
   const [verb, revision, ...extra] = command.split(' ');
   if (verb !== 'publish' || !revisionPattern.test(revision ?? '') || extra.length) throw new Error('Unsupported deployment command.');

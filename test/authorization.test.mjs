@@ -233,6 +233,7 @@ test('SMS and Viber codes are limited to assigned phones, expire and can only be
   await Promise.all(jobs);
   assert.equal(deliveries.length, 1);
   assert.deepEqual(deliveries[0].recipients, [{ phone: adminPhone.slice(1) }]);
+  assert.match(deliveries[0].sms.content[0].text, /^Nefio\. Код входа: \d{6}$/);
   const code = deliveries[0].sms.content[0].text.match(/\d{6}$/)[0];
   assert.deepEqual(Object.keys(issued).sort(), ['challenge', 'retryIn']);
   assert.equal(db.prepare('SELECT length(code_hash) AS length FROM phone_login_codes WHERE id=?').get(issued.challenge).length, 43);
@@ -248,6 +249,7 @@ test('SMS and Viber codes are limited to assigned phones, expire and can only be
   await Promise.all(jobs);
   assert.deepEqual(deliveries[1].channels, ['viber']);
   assert.equal(deliveries[1].viber.label, 'transaction');
+  assert.match(deliveries[1].viber.content[0].text, /^Nefio\. Код входа: \d{6}$/);
   const viberCode = deliveries[1].viber.content[0].text.match(/\d{6}$/)[0];
   db.prepare('UPDATE phone_login_codes SET expires_at=0 WHERE id=?').run(second.challenge);
   assert.equal((await verify(second.challenge, viberCode)).status, 400);

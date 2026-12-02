@@ -80,7 +80,7 @@ const telegramMessages = {
   country: 'В Telegram должен быть указан белорусский номер с кодом +375.',
   denied: 'Номер из Telegram не назначен. Попросите владельца добавить его во вкладке «Доступ».',
 };
-const logo = (href = '/admin') => `<a class="brand" href="${href}" aria-label="Тап. Главная"><span class="brand-icon">${svg('nfc', 24)}</span><span>тап<span class="brand-dot">.</span></span></a>`;
+const logo = (href = '/admin') => `<a class="brand" href="${href}" aria-label="Nefio. Главная"><span class="brand-icon">${svg('nfc', 24)}</span><span>Nefio</span></a>`;
 
 async function api(path, options = {}) {
   const multipart = options.body instanceof FormData;
@@ -2086,7 +2086,7 @@ async function onClick(event) {
     if (action === 'delete-tip-staff') {
       showModal('Удалить сотрудника?', `<form id="tipStaffRemoveForm" class="form-stack" data-slug="${html(slug)}"
         data-id="${html(person.id)}" data-version="${html(person.version)}">
-        <p>${html(person.name)} исчезнет из списка, а ссылка на его чаевые в «Тап.» закроется.</p>
+        <p>${html(person.name)} исчезнет из списка, а ссылка на его чаевые в Nefio закроется.</p>
         <p class="form-error" role="alert"></p><div class="form-footer">${button('Отмена', '', 'close-dialog', 'secondary')}
         <button class="button danger-button" type="submit">Удалить</button></div></form>`);
     }
@@ -2445,7 +2445,7 @@ async function start() {
         try { sessionStorage.setItem('tap-notification-return', location.pathname + location.search); } catch { /* storage disabled */ }
       }
       notice('Панель управления', 'Войдите с данными, указанными владельцем.',
-        loginOptions(settings, googleError || telegramError) + '<a class="notice-about" href="/about">О проекте «Тап.»</a>');
+        loginOptions(settings, googleError || telegramError) + '<a class="notice-about" href="/about">О проекте Nefio</a>');
       bindPasswordLogin();
       bindPhoneLogin(settings);
       return;

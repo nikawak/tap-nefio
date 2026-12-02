@@ -57,6 +57,6 @@ const app = createApp(readAssets());
 const port = Number(process.env.PORT || 4173);
 nodeServer(() => app, env, () => publicUrl.origin)
   .listen(port, '127.0.0.1', () => {
-    console.log('Tap: http://127.0.0.1:' + port);
+    console.log('Nefio: http://127.0.0.1:' + port);
     startBackups(folder, TAP_BACKUP_DIR?.trim() || resolve(folder, 'backups'));
   });

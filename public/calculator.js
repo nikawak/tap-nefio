@@ -37,7 +37,7 @@ get('quantity-minimum').textContent = counts.format(minimum);
 get('quantity-maximum').textContent = counts.format(maximum);
 error.textContent = `Введите целое число от ${minimum} до ${maximum}.`;
 const bulkUrl = new URL(telegram);
-bulkUrl.searchParams.set('text', `Здравствуйте! Хочу обсудить заказ более ${maximum} NFC-карт «Тап.».`);
+bulkUrl.searchParams.set('text', `Здравствуйте! Хочу обсудить заказ более ${maximum} NFC-карт Nefio.`);
 bulkLink.href = bulkUrl.href;
 get('standard-price').textContent = designOptionPrice(pricing.standardDesign);
 get('custom-terms').textContent = `Один макет на заказ. От ${pricing.freeCustomDesignFrom} карт индивидуальный дизайн бесплатный.`;
@@ -72,7 +72,7 @@ function update() {
   if (order) {
     const url = new URL(telegram);
     url.searchParams.set('text', [
-      'Здравствуйте! Хочу заказать NFC-карты «Тап.».',
+      'Здравствуйте! Хочу заказать NFC-карты Nefio.',
       `Карты: ${counts.format(count)} × ${price(order.tier.unitPrice)} = ${price(order.cards)}`,
       `${designName}: ${price(order.design)}`,
       includeSite.checked ? `Подключение сайта: ${price(order.site)}` : 'Подключение сайта: не требуется',

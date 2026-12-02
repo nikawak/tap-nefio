@@ -341,11 +341,12 @@ test('assigned administrators can publish and hide a guest offer with optional d
   assert.equal((await menu('manager')).site.offer_description, description);
 });
 
-test('the production demo migration fills coffe1 without overwriting existing content or other venues', async (t) => {
+test('the production demo migrations fill and rebrand coffe1 while preserving existing content and other venues', async (t) => {
   const { db, menu, request } = fixture(t);
   const original = (await menu()).site;
   const created = await request('/api/sites', { method: 'POST', body: {
     slug: 'coffe1', name: 'Кофе 01', type: 'Кофейня', theme: 'coffee', currency: 'BYN', status: 'live',
+    description: 'Кофе на каждый день, завтраки и свежая выпечка. Демо-меню «Тап.»',
     website_url: 'https://example.test/', link_visibility: { website_url: true, maps_url: false, telegram_url: false, vk_url: false, instagram_url: false },
   } });
   assert.equal(created.status, 201);
@@ -354,6 +355,9 @@ test('the production demo migration fills coffe1 without overwriting existing co
   } })).status, 201);
   const fill = read('drizzle/0014_coffe1_demo.sql');
   db.exec(fill);
+  const rebrand = read('drizzle/0029_nefio_demo_brand.sql');
+  db.exec(rebrand);
+  db.exec(rebrand);
   assert.deepEqual((await menu()).site, original);
   const model = JSON.parse((await (await request('/coffe1/catalog')).text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
   const guest = JSON.parse((await (await request('/coffe1')).text()).match(/id="page-data">([^<]*)<\/script>/)[1]);
@@ -362,7 +366,9 @@ test('the production demo migration fills coffe1 without overwriting existing co
   assert.ok(!guest.site.guest_order.includes('maps'));
   assert.equal(guest.site.website_url, 'https://example.test/');
   assert.match(guest.site.opening_hours, /^Демо:/);
-  assert.equal(guest.site.wifi_name, 'Tap Coffee Demo');
+  assert.equal(guest.site.wifi_name, 'Nefio Coffee Demo');
+  assert.equal(guest.site.wifi_password, 'tap-demo-01');
+  assert.match(guest.site.description, /Демо-меню Nefio$/);
   assert.equal(guest.site.show_menu, 1);
   assert.equal(model.site.website_url, undefined);
   assert.equal(model.site.opening_hours, undefined);

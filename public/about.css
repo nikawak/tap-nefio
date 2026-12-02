@@ -30,7 +30,6 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
 .about-header::after { content: ""; position: absolute; inset: auto var(--about-gutter) 0; border-bottom: 1px solid var(--about-line); }
 .about-brand { display: inline-flex; align-items: center; gap: .45rem; justify-self: start; font-size: 1.55rem; font-weight: 800; line-height: 1; letter-spacing: -.06em; }
 .about-brand-icon { display: grid; flex: none; width: 2.35rem; aspect-ratio: 1; place-items: center; border-radius: .7rem; background: var(--about-dark); color: var(--about-accent); }
-.about-brand-dot { margin-left: -.45rem; color: var(--about-green); }
 .about-nav, .about-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(.8rem, 2.5vw, 2.25rem); }
 .about-nav a, .about-footer nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--about-muted); font-size: .9375rem; font-weight: 600; }
 .about-nav a:hover, .about-footer a:hover { color: var(--about-green); text-decoration: underline; text-underline-offset: .25em; }

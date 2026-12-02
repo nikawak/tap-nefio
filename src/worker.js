@@ -368,7 +368,7 @@ function codeKey(env) {
 }
 
 async function sendPhoneCode(env, channel, phone, code, id) {
-  const message = { from: env[messageSenders[channel]].trim(), content: [{ type: 'text', text: 'Тап. Код входа: ' + code }] };
+  const message = { from: env[messageSenders[channel]].trim(), content: [{ type: 'text', text: 'Nefio. Код входа: ' + code }] };
   if (channel === 'viber') message.label = 'transaction';
   const response = await fetch('https://msg.messaggio.com/api/v1/send', {
     method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
@@ -1870,7 +1870,7 @@ function trackAnalytics(ctx, write) {
 }
 
 function shell(assets, data = null, status = 200, state = {}, noIndex = false) {
-  const title = data?.site?.name || (status === 404 ? 'Страница не найдена' : 'Тап. — NFC-страницы');
+  const title = data?.site?.name || (status === 404 ? 'Страница не найдена' : 'Nefio — NFC-страницы');
   const escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const safeTitle = title.replace(/[&<>"']/g, (character) => escapes[character]);
   const payload = JSON.stringify(data || state).replace(/</g, '\\u003c');

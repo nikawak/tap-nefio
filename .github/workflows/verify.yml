@@ -1,4 +1,4 @@
-name: Verify Tap
+name: Verify Nefio
 
 on:
   push:

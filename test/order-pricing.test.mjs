@@ -47,6 +47,7 @@ test('the public calculator and its versioned assets work without a database or 
   const response = await request('/calculator');
   assert.equal(response.status, 200);
   const html = await response.text();
+  assert.match(html, /<title>Калькулятор заказа NFC-карт — Nefio<\/title>/);
   assert.match(html, /<form[^>]+id="order-form"/);
   assert.match(html, /<input[^>]+id="quantity-range"[^>]+type="range"/);
   assert.match(html, /<input[^>]+id="quantity"[^>]+max="20"/);
@@ -65,6 +66,7 @@ test('the public calculator and its versioned assets work without a database or 
   assert.match(pricingResponse.headers.get('content-type'), /javascript/);
   assert.match(await pricingResponse.text(), /export function calculateOrder/);
   const about = await (await request('/about')).text();
+  assert.match(about, /<title>Nefio — мини-сайты для заведений и NFC-метки<\/title>/);
   assert.match(about, /href="\/calculator"/);
   assert.match(about, /3 года размещения и технической поддержки/);
   assert.match(about, /6 месяцев со дня передачи/);
@@ -115,6 +117,7 @@ test('calculator controls update the total, active tier and design hint immediat
   const orderLink = get('telegram-order');
   const recipient = new URL(orderLink.href);
   assert.equal(recipient.origin + recipient.pathname, 'https://t.me/nikawak');
+  assert.match(recipient.searchParams.get('text'), /NFC-карты Nefio\./);
   const message = recipient.searchParams.get('text').replace(/\u00a0/g, ' ');
   assert.match(message, /5 × 28 BYN = 140 BYN/);
   assert.match(message, /Индивидуальный дизайн: 30 BYN/);

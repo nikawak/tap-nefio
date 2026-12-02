@@ -88,14 +88,14 @@ export function startBackups(dataDir, backupDir) {
     try {
       running = new Worker(new URL(import.meta.url), { workerData: { tapBackup: true, dataDir, backupDir } });
     } catch {
-      console.error('Tap backup worker could not start. The server will retry.');
+      console.error('Nefio backup worker could not start. The server will retry.');
       return;
     }
-    running.on('message', (day) => console.log(`Tap backup completed: ${day}`));
-    running.on('error', () => console.error('Tap backup worker failed.'));
+    running.on('message', (day) => console.log(`Nefio backup completed: ${day}`));
+    running.on('error', () => console.error('Nefio backup worker failed.'));
     running.on('exit', (code) => {
       running = null;
-      if (code !== 0) console.error('Tap backup failed. The server will retry.');
+      if (code !== 0) console.error('Nefio backup failed. The server will retry.');
     });
   };
   setInterval(run, 30 * 60000).unref();
