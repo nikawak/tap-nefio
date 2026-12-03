@@ -17,7 +17,7 @@
       <span class="about-brand-icon"><svg width="24" height="24" aria-hidden="true"><use href="/assets/icons.svg#nfc"/></svg></span>
       Nefio
     </a>
-    <nav class="about-nav" aria-label="Навигация"><a href="#card-prices">Цены за карту</a><a href="/why-nefio">Почему NEFIO работает</a></nav>
+    <nav class="about-nav" aria-label="Навигация"><a href="#card-prices">Цены по тиражу</a><a href="/why-nefio">Почему NEFIO работает</a></nav>
     <a class="about-button about-button-outline" href="/about">О проекте</a>
   </header>
 
@@ -27,6 +27,16 @@
       <p>Рассчитайте стоимость NFC-карт, дизайна и подключения сайта.</p>
     </header>
     <noscript><p>Включите JavaScript, чтобы рассчитать заказ и увидеть тарифы.</p></noscript>
+    <div class="calculator-packages" hidden>
+      <button type="button" class="calculator-package" id="starter-package">
+        <span><strong>1 карта + мини-сайт</strong><small>Стандартный дизайн</small></span>
+        <strong class="calculator-package-price" id="starter-package-price"></strong>
+      </button>
+      <button type="button" class="calculator-package calculator-package-featured" id="branded-package">
+        <span><strong>5 карт + мини-сайт</strong><small>Индивидуальный дизайн включён</small></span>
+        <strong class="calculator-package-price" id="branded-package-price"></strong>
+      </button>
+    </div>
     <div class="calculator-grid" hidden>
       <form class="calculator-form" id="order-form">
         <div class="calculator-field">
@@ -54,11 +64,14 @@
           <p id="custom-hint" class="calculator-hint" aria-live="polite" hidden></p>
         </fieldset>
 
-        <label class="calculator-option calculator-connection">
-          <input type="checkbox" name="includeSite">
-          <span>Подключение сайта <small>Единоразово</small></span>
-          <span id="connection-price" class="calculator-option-price"></span>
-        </label>
+        <div class="calculator-field">
+          <label class="calculator-option calculator-connection">
+            <input type="checkbox" name="includeSite" checked aria-describedby="connection-terms">
+            <span>Подключение мини-сайта <small>Разовый платёж</small></span>
+            <span id="connection-price" class="calculator-option-price"></span>
+          </label>
+          <p class="calculator-note" id="connection-terms">Оформим страницу с логотипом и ссылками, добавим до 15 готовых позиций и откроем доступ к редактору. Дополнительное наполнение и ведение меню согласуем отдельно.</p>
+        </div>
       </form>
 
       <section class="calculator-summary" aria-labelledby="summary-title">
@@ -77,10 +90,10 @@
     </div>
 
     <section class="calculator-tariffs" id="card-prices" aria-labelledby="tariffs-title" hidden>
-      <h2 id="tariffs-title">Цены за одну NFC-карту</h2>
-      <p>Цена по тиражу применяется ко всем картам в заказе.</p>
+      <h2 id="tariffs-title">Цены по тиражу</h2>
+      <p>Цены указаны за весь тираж со стандартным дизайном. Индивидуальный дизайн включён от 5 карт.</p>
       <table>
-        <thead><tr><th scope="col">Количество карт</th><th scope="col">Цена за карту</th></tr></thead>
+        <thead><tr><th scope="col">Карт</th><th scope="col">Только карты</th><th scope="col">С мини-сайтом</th></tr></thead>
         <tbody id="card-tiers"></tbody>
       </table>
     </section>
