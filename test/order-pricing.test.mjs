@@ -68,9 +68,8 @@ test('the public calculator and its versioned assets work without a database or 
   const about = await (await request('/about')).text();
   assert.match(about, /<title>Nefio — мини-сайты для заведений и NFC-метки<\/title>/);
   assert.match(about, /href="\/calculator"/);
-  assert.match(about, /3 года размещения и технической поддержки/);
-  assert.match(about, /6 месяцев со дня передачи/);
-  assert.match(about, /замена стоит 25 BYN/);
+  assert.match(about, /<h2 id="faq-title">Частые вопросы<\/h2>/);
+  assert.doesNotMatch(about, /id="support-title"|Подключение и поддержка/);
 });
 
 test('calculator controls update the total, active tier and design hint immediately', () => {
