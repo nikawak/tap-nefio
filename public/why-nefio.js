@@ -14,10 +14,14 @@ function selectTab(selectedIndex, { focus = false, animate = false } = {}) {
   if (focus) tabs[selectedIndex].focus();
 }
 
-function selectFromHash() {
-  const index = panels.findIndex((panel) => '#' + panel.id === location.hash);
+function revealHashTarget() {
+  const target = document.getElementById(location.hash.slice(1));
+  if (!target) return;
+  const index = panels.indexOf(target);
+  const fold = target.closest('details.why-fold');
   if (index >= 0) selectTab(index);
-  return index >= 0;
+  if (fold) fold.open = true;
+  if (index >= 0 || fold) target.scrollIntoView();
 }
 
 tablist.setAttribute('role', 'tablist');
@@ -28,11 +32,10 @@ tabs.forEach((tab, index) => {
   panels[index].setAttribute('aria-labelledby', tab.id);
   panels[index].tabIndex = 0;
 });
-if (!selectFromHash()) selectTab(0);
+selectTab(0);
 tablist.hidden = false;
-window.addEventListener('hashchange', () => {
-  if (selectFromHash()) document.getElementById(location.hash.slice(1)).scrollIntoView();
-});
+revealHashTarget();
+window.addEventListener('hashchange', revealHashTarget);
 
 tablist.addEventListener('click', (event) => {
   const index = tabs.indexOf(event.target);
