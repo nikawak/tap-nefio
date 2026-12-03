@@ -6,6 +6,9 @@ const types = {
   'about.html': 'text/html; charset=utf-8',
   'about.css': 'text/css; charset=utf-8',
   'about.js': 'text/javascript; charset=utf-8',
+  'why-nefio.html': 'text/html; charset=utf-8',
+  'why-nefio.css': 'text/css; charset=utf-8',
+  'why-nefio.js': 'text/javascript; charset=utf-8',
   'page-motion.js': 'text/javascript; charset=utf-8',
   'about-nfc.jpg': 'image/jpeg',
   'calculator.html': 'text/html; charset=utf-8',
@@ -38,7 +41,7 @@ export function readAssets() {
     return [name, type.startsWith('image/') ? { type, base64: file.toString('base64') } : { type, text: file.toString('utf8') }];
   }));
   const iconsVersion = createHash('sha256').update(assets['icons.svg'].base64, 'base64').digest('hex').slice(0, 12);
-  for (const page of ['app.js', 'about.html', 'calculator.html']) {
+  for (const page of ['app.js', 'about.html', 'calculator.html', 'why-nefio.html']) {
     assets[page].text = assets[page].text.replaceAll('/assets/icons.svg#', `/assets/icons.svg?v=${iconsVersion}#`);
   }
   const version = (name) => createHash('sha256').update(assets[name].text).digest('hex').slice(0, 12);
@@ -47,10 +50,10 @@ export function readAssets() {
   }
   assets['calculator.js'].text = assets['calculator.js'].text.replace('./order-pricing.js', './order-pricing.js?v=' + version('order-pricing.js'));
   assets['app.js'].text = assets['app.js'].text.replace('./documents.js', './documents.js?v=' + version('documents.js'));
-  for (const name of ['app.js', 'styles.css', 'documents.css', 'about.css', 'about.js', 'calculator.css', 'calculator.js']) {
+  for (const name of ['app.js', 'styles.css', 'documents.css', 'about.css', 'about.js', 'calculator.css', 'calculator.js', 'why-nefio.css', 'why-nefio.js']) {
     const path = '/assets/' + name;
     const versionedPath = path + '?v=' + version(name);
-    for (const page of ['index.html', 'about.html', 'calculator.html']) {
+    for (const page of ['index.html', 'about.html', 'calculator.html', 'why-nefio.html']) {
       assets[page].text = assets[page].text.replace(path, versionedPath);
     }
   }

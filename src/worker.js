@@ -20,7 +20,7 @@ const themes = [
   'sage', 'mint', 'pine', 'ocean', 'sky', 'steel', 'graphite', 'berry', 'plum', 'rose',
   'coral', 'honey', 'lemon', 'clay', 'copper',
 ];
-const reserved = new Set(['about', 'calculator', 'admin', 'api', 'assets', 'auth', 'callback', 'signin-with-chatgpt', 'signout-with-chatgpt', 'favicon.ico']);
+const reserved = new Set(['about', 'calculator', 'why-nefio', 'admin', 'api', 'assets', 'auth', 'callback', 'signin-with-chatgpt', 'signout-with-chatgpt', 'favicon.ico']);
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const nfcPath = /^\/(?:([a-z0-9-]+)\/)?nfc=([A-Za-z0-9_-]{1,128})\/?$/;
 const photoPrefix = '/assets/menu-photos/';
@@ -2166,6 +2166,7 @@ export function createApp(assets) {
           return htmlResponse(request.method === 'HEAD' ? null : about);
         }
         if (path === '/calculator' || path === '/calculator/') return htmlResponse(request.method === 'HEAD' ? null : assets['calculator.html'].text);
+        if (path === '/why-nefio' || path === '/why-nefio/') return htmlResponse(request.method === 'HEAD' ? null : assets['why-nefio.html'].text);
         const legacySection = path.match(/^\/admin\/sites\/([a-z0-9-]+)\/(bookings|feedback|analytics|tips)\/?$/);
         if (/^\/admin\/documents(?:\/|$)/.test(path)) {
           const user = await actor(request, env);
