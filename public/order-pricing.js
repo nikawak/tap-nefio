@@ -6,16 +6,16 @@ export const pricing = {
     238, 256, 274, 292, 310,
     328, 346, 364, 382, 400,
   ],
-  siteConnection: 30,
+  siteConnection: 35,
   standardDesign: 0,
-  customDesignFees: [30, 30, 30, 10],
+  customDesign: 25,
 };
 
 export function calculateOrder(quantity, { customDesign = false, includeSite = false } = {}) {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > pricing.cardTotals.length) return null;
 
   const cards = pricing.cardTotals[quantity - 1];
-  const design = customDesign ? (pricing.customDesignFees[quantity - 1] ?? 0) : pricing.standardDesign;
+  const design = customDesign ? pricing.customDesign : pricing.standardDesign;
   const site = includeSite ? pricing.siteConnection : 0;
   return { cards, design, site, total: cards + design + site };
 }

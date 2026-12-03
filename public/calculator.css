@@ -37,9 +37,8 @@ legend.calculator-label { margin-bottom: .55rem; }
 .calculator-option input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--about-dark); }
 .calculator-option small { display: block; color: var(--about-muted); font-size: .875rem; }
 .calculator-option-price { color: var(--about-dark); font-weight: 700; text-align: right; }
-.calculator-note, .calculator-hint, .calculator-error { font-size: .9375rem; }
+.calculator-note, .calculator-error { font-size: .9375rem; }
 .calculator-note { color: var(--about-muted); }
-.calculator-hint { padding: .65rem .8rem; border-radius: .65rem; background: var(--about-soft); color: var(--about-dark); }
 
 .calculator-summary { background: var(--about-dark); color: var(--about-paper); }
 .calculator-summary h2, .calculator-tariffs h2 { font-size: clamp(1.35rem, 2.45vw, 1.9rem); line-height: 1.15; letter-spacing: -.025em; }

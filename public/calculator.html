@@ -33,7 +33,7 @@
         <strong class="calculator-package-price" id="starter-package-price"></strong>
       </button>
       <button type="button" class="calculator-package calculator-package-featured" id="branded-package">
-        <span><strong>5 карт + мини-сайт</strong><small>Индивидуальный дизайн включён</small></span>
+        <span><strong>5 карт + мини-сайт</strong><small>С индивидуальным дизайном</small></span>
         <strong class="calculator-package-price" id="branded-package-price"></strong>
       </button>
     </div>
@@ -57,11 +57,10 @@
             <span>Стандартный дизайн</span><span id="standard-price" class="calculator-option-price"></span>
           </label>
           <label class="calculator-option">
-            <input type="radio" name="design" value="custom" aria-describedby="custom-terms custom-hint">
+            <input type="radio" name="design" value="custom" aria-describedby="custom-terms">
             <span>Индивидуальный дизайн</span><span id="custom-price" class="calculator-option-price"></span>
           </label>
-          <p id="custom-terms" class="calculator-note"></p>
-          <p id="custom-hint" class="calculator-hint" aria-live="polite" hidden></p>
+          <p id="custom-terms" class="calculator-note">Один индивидуальный макет на весь заказ.</p>
         </fieldset>
 
         <div class="calculator-field">
@@ -91,7 +90,7 @@
 
     <section class="calculator-tariffs" id="card-prices" aria-labelledby="tariffs-title" hidden>
       <h2 id="tariffs-title">Цены по тиражу</h2>
-      <p>Цены указаны за весь тираж со стандартным дизайном. Индивидуальный дизайн включён от 5 карт.</p>
+      <p>Цены указаны за весь тираж со стандартным дизайном.</p>
       <table>
         <thead><tr><th scope="col">Карт</th><th scope="col">Только карты</th><th scope="col">С мини-сайтом</th></tr></thead>
         <tbody id="card-tiers"></tbody>

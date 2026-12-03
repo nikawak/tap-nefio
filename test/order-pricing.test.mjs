@@ -19,17 +19,15 @@ test('card totals match the advertised quantities', () => {
   }
 });
 
-test('the design fee drops at four cards and is included at five', () => {
-  for (const [quantity, design] of [[1, 30], [2, 30], [3, 30], [4, 10], [5, 0], [20, 0]]) {
-    const order = calculateOrder(quantity, { customDesign: true });
-    assert.equal(order.design, design);
-    assert.equal(order.total, order.cards + design);
+test('design and site are fixed one-time fees for any quantity', () => {
+  const cases = [[1, 90], [2, 116], [3, 144], [4, 172], [5, 185], [20, 460]];
+  for (const [quantity, total] of cases) {
+    const order = calculateOrder(quantity, { customDesign: true, includeSite: true });
+    assert.equal(order.design, 25);
+    assert.equal(order.site, 35);
+    assert.equal(order.total, total);
   }
-  const fiveWithSite = calculateOrder(5, { customDesign: true, includeSite: true });
-  assert.equal(fiveWithSite.site, 30);
-  assert.equal(fiveWithSite.design, 0);
-  assert.equal(fiveWithSite.total, 155);
-  assert.equal(calculateOrder(1, { includeSite: true }).total, 60);
+  assert.equal(calculateOrder(1, { includeSite: true }).total, 65);
 });
 
 test('each additional card increases the order total for every design and site option', () => {
@@ -109,29 +107,28 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   });
 
   const total = () => get('order-total').value.replace(/\s/g, ' ');
-  assert.equal(total(), '60 BYN');
-  assert.match(get('starter-package-price').textContent, /60\sBYN/);
-  assert.match(get('branded-package-price').textContent, /155\sBYN/);
-  assert.match(tierTable.innerHTML, /<th scope="row">20<\/th><td>400\sBYN<\/td><td>430\sBYN<\/td>/);
-  assert.match(get('custom-terms').textContent, /От 5 карт/);
+  assert.equal(total(), '65 BYN');
+  assert.match(get('starter-package-price').textContent, /65\sBYN/);
+  assert.match(get('branded-package-price').textContent, /185\sBYN/);
+  assert.match(tierTable.innerHTML, /<th scope="row">20<\/th><td>400\sBYN<\/td><td>435\sBYN<\/td>/);
+  assert.match(get('custom-price').textContent, /25\sBYN/);
   assert.equal(Number(range.value), 1);
-  assert.equal(get('custom-hint').hidden, true);
 
   get('branded-package').dispatchEvent(new Event('click'));
   assert.equal(quantity.valueAsNumber, 5);
   assert.equal(design.value, 'custom');
   assert.equal(includeSite.checked, true);
-  assert.equal(total(), '155 BYN');
+  assert.equal(total(), '185 BYN');
   get('starter-package').dispatchEvent(new Event('click'));
   assert.equal(quantity.valueAsNumber, 1);
   assert.equal(design.value, 'standard');
-  assert.equal(total(), '60 BYN');
+  assert.equal(total(), '65 BYN');
 
   quantity.value = '4';
   design.value = 'custom';
   includeSite.checked = true;
   form.input();
-  assert.equal(total(), '152 BYN');
+  assert.equal(total(), '172 BYN');
   assert.equal(Number(range.value), 4);
   const orderLink = get('telegram-order');
   const recipient = new URL(orderLink.href);
@@ -139,23 +136,21 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   assert.match(recipient.searchParams.get('text'), /NFC-карты Nefio\./);
   const message = recipient.searchParams.get('text').replace(/\u00a0/g, ' ');
   assert.match(message, /NFC-карты, 4 шт\.: 112 BYN/);
-  assert.match(message, /Индивидуальный дизайн: 10 BYN/);
-  assert.match(message, /Подключение сайта: 30 BYN/);
-  assert.match(message, /Итого по калькулятору: 152 BYN/);
-  assert.match(get('custom-hint').textContent, /ещё 1 карту/);
+  assert.match(message, /Индивидуальный дизайн: 25 BYN/);
+  assert.match(message, /Подключение сайта: 35 BYN/);
+  assert.match(message, /Итого по калькулятору: 172 BYN/);
   assert.equal(tierTable.rows[3].attributes.get('aria-current'), 'true');
   range.value = '5';
   form.input(range);
-  assert.equal(total(), '155 BYN');
+  assert.equal(total(), '185 BYN');
   assert.equal(quantity.valueAsNumber, 5);
-  assert.equal(get('custom-hint').hidden, true);
-  assert.equal(get('custom-price').textContent, 'Бесплатно');
+  assert.match(get('custom-price').textContent, /25\sBYN/);
   assert.equal(tierTable.rows[3].attributes.has('aria-current'), false);
   assert.equal(tierTable.rows[4].attributes.get('aria-current'), 'true');
 
   includeSite.checked = false;
   form.input();
-  assert.equal(total(), '125 BYN');
+  assert.equal(total(), '150 BYN');
   quantity.value = '150';
   form.input();
   assert.equal(Number(range.max), 20);
@@ -168,7 +163,7 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   assert.match(bulk.searchParams.get('text'), /более 20 NFC-карт/);
   range.value = '20';
   form.input(range);
-  assert.equal(total(), '400 BYN');
+  assert.equal(total(), '425 BYN');
   assert.equal(orderLink.hidden, false);
   quantity.value = '';
   form.input();
