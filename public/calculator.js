@@ -4,11 +4,10 @@ const get = (id) => document.getElementById(id);
 const form = get('order-form');
 const { quantity, design, includeSite } = form.elements;
 const minimum = pricing.cardTiers[0].min;
-const maximum = pricing.maxOnlineQuantity;
 const telegram = 'https://t.me/nikawak';
 const range = get('quantity-range');
+const rangeMaximumLabel = get('quantity-maximum');
 const orderLink = get('telegram-order');
-const bulkLink = get('telegram-bulk');
 const error = get('quantity-error');
 const total = get('order-total');
 const cardsLabel = get('cards-label');
@@ -26,23 +25,19 @@ const designOptionPrice = (amount) => amount === 0 ? 'Бесплатно' : pric
 let activePriceRow;
 
 quantity.min = minimum;
-quantity.max = maximum;
 quantity.value = minimum;
 range.min = minimum;
-range.max = maximum;
 get('quantity-minimum').textContent = counts.format(minimum);
-get('quantity-maximum').textContent = counts.format(maximum);
-error.textContent = `Введите целое число от ${minimum} до ${maximum}.`;
-const bulkUrl = new URL(telegram);
-bulkUrl.searchParams.set('text', `Здравствуйте! Хочу обсудить заказ более ${maximum} NFC-карт Nefio.`);
-bulkLink.href = bulkUrl.href;
+error.textContent = `Введите целое число карт от ${minimum}.`;
 get('standard-price').textContent = designOptionPrice(pricing.standardDesign);
 get('custom-price').textContent = designOptionPrice(pricing.customDesign);
 get('connection-price').textContent = price(pricing.siteConnection);
-tiers.innerHTML = Array.from({ length: maximum - minimum + 1 }, (_, index) => {
-  const count = minimum + index;
-  const order = calculateOrder(count, { includeSite: true });
-  return `<tr><th scope="row">${counts.format(count)}</th><td>${price(order.cards)}</td><td>${price(order.total)}</td></tr>`;
+tiers.innerHTML = pricing.cardTiers.map(({ min, unitPrice }, index) => {
+  const next = pricing.cardTiers[index + 1]?.min;
+  let quantities = counts.format(min);
+  if (next === undefined) quantities = `От ${quantities}`;
+  else if (next > min + 1) quantities += `–${counts.format(next - 1)}`;
+  return `<tr><th scope="row">${quantities}</th><td>${price(unitPrice)}</td></tr>`;
 }).join('');
 
 function update() {
@@ -51,10 +46,14 @@ function update() {
   const order = calculateOrder(count, { customDesign, includeSite: includeSite.checked });
   const designName = customDesign ? 'Индивидуальный дизайн' : 'Стандартный дизайн';
 
-  if (order) range.value = count;
+  if (order) {
+    if (count > Number(range.max)) range.max = count;
+    range.value = count;
+    rangeMaximumLabel.textContent = counts.format(range.max);
+  }
   quantity.setAttribute('aria-invalid', String(!order));
   error.hidden = !!order;
-  cardsLabel.textContent = order ? `NFC-карты · ${counts.format(count)} шт.` : 'NFC-карты';
+  cardsLabel.textContent = order ? `NFC-карты · ${counts.format(count)} × ${price(order.tier.unitPrice)}` : 'NFC-карты';
   designLabel.textContent = designName;
   cardsPrice.textContent = order ? price(order.cards) : '—';
   designPrice.textContent = order ? price(order.design) : '—';
@@ -75,7 +74,7 @@ function update() {
     orderLink.removeAttribute('href');
   }
   activePriceRow?.removeAttribute('aria-current');
-  activePriceRow = order ? tiers.rows[count - minimum] : null;
+  activePriceRow = order ? tiers.rows[pricing.cardTiers.indexOf(order.tier)] : null;
   activePriceRow?.setAttribute('aria-current', 'true');
 }
 

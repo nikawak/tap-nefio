@@ -50,7 +50,6 @@ legend.calculator-label { margin-bottom: .55rem; }
 .calculator-total output { display: block; color: var(--about-accent); font-size: clamp(2.25rem, 5vw, 4rem); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.04em; line-height: 1.1; overflow-wrap: anywhere; }
 .calculator-payment { margin-top: .65rem; color: #d8e6d7; font-size: .9375rem; }
 .calculator-order { margin-top: 1rem; }
-.calculator-bulk { display: inline-flex; justify-self: start; align-items: center; min-height: 44px; color: var(--about-green); font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }
 
 .calculator-tariffs { max-width: 42rem; margin-top: clamp(2rem, 5vw, 4rem); scroll-margin-top: 1rem; }
 .calculator-tariffs p { margin-top: .5rem; color: var(--about-muted); }

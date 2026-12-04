@@ -7,15 +7,19 @@ import { createApp } from '../src/worker.js';
 
 test('the volume price applies to every card at each tier boundary', () => {
   const cases = [
-    [1, 35], [2, 30], [4, 30], [5, 28], [9, 28],
-    [10, 25], [19, 25], [20, 22],
+    [1, 30], [2, 28], [3, 28], [4, 25], [9, 25],
+    [10, 22], [19, 22], [20, 20], [21, 20], [150, 20],
   ];
   for (const [quantity, unitPrice] of cases) {
     const cards = quantity * unitPrice;
     const order = calculateOrder(quantity);
-    assert.deepEqual(order, { cards, design: 0, site: 0, total: cards }, `${quantity} cards`);
+    assert.equal(order.tier.unitPrice, unitPrice, `${quantity} cards`);
+    assert.equal(order.total, cards);
+    assert.equal(order.cards, cards);
+    assert.equal(order.design, 0);
+    assert.equal(order.site, 0);
   }
-  for (const invalid of [0, -1, 1.5, '2', 21, 50, 500, NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
+  for (const invalid of [0, -1, 1.5, '2', NaN, Infinity, Number.MAX_SAFE_INTEGER]) {
     assert.equal(calculateOrder(invalid), null);
   }
 });
@@ -23,7 +27,7 @@ test('the volume price applies to every card at each tier boundary', () => {
 test('design and site are fixed one-time fees for any quantity', () => {
   for (const customDesign of [false, true]) {
     for (const includeSite of [false, true]) {
-      for (let quantity = 1; quantity <= pricing.maxOnlineQuantity; quantity += 1) {
+      for (const quantity of [1, 3, 4, 9, 10, 19, 20, 21, 150]) {
         const order = calculateOrder(quantity, { customDesign, includeSite });
         assert.equal(order.design, customDesign ? 25 : 0);
         assert.equal(order.site, includeSite ? 30 : 0);
@@ -42,9 +46,8 @@ test('the public calculator and its versioned assets work without a database or 
   assert.match(html, /<title>Калькулятор заказа NFC-карт — Nefio<\/title>/);
   assert.match(html, /<form[^>]+id="order-form"/);
   assert.match(html, /<input[^>]+id="quantity-range"[^>]+type="range"/);
-  assert.match(html, /<input[^>]+id="quantity"[^>]+max="20"/);
+  assert.doesNotMatch(html, /<input[^>]+id="quantity"[^>]+max=/);
   assert.match(html, /<input[^>]+name="includeSite"[^>]+checked/);
-  assert.match(html, /id="telegram-bulk"[^>]+href="https:\/\/t\.me\/nikawak"/);
   assert.doesNotMatch(html, /id="quantity-(?:minus|plus)"/);
   const head = await request('/calculator/', 'HEAD');
   assert.equal(head.status, 200);
@@ -90,16 +93,18 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   const includeSite = { checked: true };
   form.elements = { quantity, design, includeSite };
   const tierTable = get('card-tiers');
-  tierTable.rows = Array.from({ length: pricing.maxOnlineQuantity }, () => new Field());
+  tierTable.rows = pricing.cardTiers.map(() => new Field());
   runInNewContext(readAssets()['calculator.js'].text.replace(/^import[^\n]+/, ''), {
     calculateOrder, pricing, URL, document: { getElementById: get, querySelector: get }, window: new EventTarget(),
   });
 
   const total = () => get('order-total').value.replace(/\s/g, ' ');
-  assert.equal(total(), '65 BYN');
-  assert.match(get('starter-package-price').textContent, /65\sBYN/);
-  assert.match(get('branded-package-price').textContent, /195\sBYN/);
-  assert.match(tierTable.innerHTML, /<th scope="row">20<\/th><td>440\sBYN<\/td><td>470\sBYN<\/td>/);
+  assert.equal(total(), '60 BYN');
+  assert.match(get('starter-package-price').textContent, /60\sBYN/);
+  assert.match(get('branded-package-price').textContent, /180\sBYN/);
+  assert.match(tierTable.innerHTML, /<th scope="row">2–3<\/th><td>28\sBYN<\/td>/);
+  assert.match(tierTable.innerHTML, /<th scope="row">4–9<\/th><td>25\sBYN<\/td>/);
+  assert.match(tierTable.innerHTML, /<th scope="row">От 20<\/th><td>20\sBYN<\/td>/);
   assert.match(get('custom-price').textContent, /25\sBYN/);
   assert.equal(Number(range.value), 1);
 
@@ -107,56 +112,56 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   assert.equal(quantity.valueAsNumber, 5);
   assert.equal(design.value, 'custom');
   assert.equal(includeSite.checked, true);
-  assert.equal(total(), '195 BYN');
+  assert.equal(total(), '180 BYN');
   get('starter-package').dispatchEvent(new Event('click'));
   assert.equal(quantity.valueAsNumber, 1);
   assert.equal(design.value, 'standard');
-  assert.equal(total(), '65 BYN');
+  assert.equal(total(), '60 BYN');
 
   quantity.value = '4';
   design.value = 'custom';
   includeSite.checked = true;
   form.input();
-  assert.equal(total(), '175 BYN');
+  assert.equal(total(), '155 BYN');
   assert.equal(Number(range.value), 4);
   const orderLink = get('telegram-order');
   const recipient = new URL(orderLink.href);
   assert.equal(recipient.origin + recipient.pathname, 'https://t.me/nikawak');
   assert.match(recipient.searchParams.get('text'), /NFC-карты Nefio\./);
   const message = recipient.searchParams.get('text').replace(/\u00a0/g, ' ');
-  assert.match(message, /NFC-карты, 4 шт\.: 120 BYN/);
+  assert.match(message, /NFC-карты, 4 шт\.: 100 BYN/);
   assert.match(message, /Индивидуальный дизайн: 25 BYN/);
   assert.match(message, /Подключение сайта: 30 BYN/);
-  assert.match(message, /Итого по калькулятору: 175 BYN/);
-  assert.equal(tierTable.rows[3].attributes.get('aria-current'), 'true');
+  assert.match(message, /Итого по калькулятору: 155 BYN/);
+  assert.equal(tierTable.rows[2].attributes.get('aria-current'), 'true');
   range.value = '5';
   form.input(range);
-  assert.equal(total(), '195 BYN');
+  assert.equal(total(), '180 BYN');
   assert.equal(quantity.valueAsNumber, 5);
   assert.match(get('custom-price').textContent, /25\sBYN/);
-  assert.equal(tierTable.rows[3].attributes.has('aria-current'), false);
-  assert.equal(tierTable.rows[4].attributes.get('aria-current'), 'true');
+  assert.equal(tierTable.rows[2].attributes.get('aria-current'), 'true');
 
   includeSite.checked = false;
   form.input();
-  assert.equal(total(), '165 BYN');
+  assert.equal(total(), '150 BYN');
   quantity.value = '150';
   form.input();
-  assert.equal(Number(range.max), 20);
-  assert.equal(get('quantity-maximum').textContent, '20');
-  assert.equal(total(), '—');
-  assert.equal(orderLink.hidden, true);
-  assert.equal(orderLink.href, undefined);
-  const bulk = new URL(get('telegram-bulk').href);
-  assert.equal(bulk.pathname, '/nikawak');
-  assert.match(bulk.searchParams.get('text'), /более 20 NFC-карт/);
+  assert.equal(Number(range.max), 150);
+  assert.equal(get('quantity-maximum').textContent, '150');
+  assert.equal(total(), '3 025 BYN');
+  assert.equal(orderLink.hidden, false);
+  assert.match(new URL(orderLink.href).searchParams.get('text'), /NFC-карты, 150 шт\.: 3\s000\sBYN/);
+  assert.equal(tierTable.rows[2].attributes.has('aria-current'), false);
+  assert.equal(tierTable.rows[4].attributes.get('aria-current'), 'true');
   range.value = '20';
   form.input(range);
-  assert.equal(total(), '465 BYN');
+  assert.equal(total(), '425 BYN');
   assert.equal(orderLink.hidden, false);
   quantity.value = '';
   form.input();
   assert.equal(get('quantity-error').hidden, false);
+  assert.equal(orderLink.hidden, true);
+  assert.equal(orderLink.href, undefined);
   assert.equal(Number(range.value), 20);
   assert.equal(total(), '—');
 });

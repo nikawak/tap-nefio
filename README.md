@@ -4,7 +4,7 @@ Nefio позволяет вести несколько заведений с о�
 
 [Панель управления](https://nefio.site/admin/sites) · [Демо «Кофе 01»](https://nefio.site/coffe1) · [Демо барбершопа «Контур»](https://nefio.site/barbershop) · [О проекте](https://nefio.site/about)
 
-[Калькулятор заказа NFC-карт](https://nefio.site/calculator) рассчитывает тираж до 20 карт, дизайн и подключение сайта. Кнопка заказа открывает чат в Telegram с готовым расчётом. Тиражи от 21 карты обсуждаются в чате. Таблица и расчёт используют тарифы из [public/order-pricing.js](public/order-pricing.js).
+[Калькулятор заказа NFC-карт](https://nefio.site/calculator) рассчитывает стоимость карт по тиражу с учётом дизайна и подключения сайта. Кнопка заказа открывает чат в Telegram с готовым расчётом. Таблица и расчёт используют тарифы из [public/order-pricing.js](public/order-pricing.js).
 
 ## Панель управления
 

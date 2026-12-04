@@ -42,12 +42,11 @@
         <div class="calculator-field">
           <div class="calculator-quantity">
             <label class="calculator-label" for="quantity">Количество NFC-карт</label>
-            <input id="quantity" name="quantity" type="number" min="1" max="20" step="1" inputmode="numeric" value="1" required aria-describedby="quantity-error">
+            <input id="quantity" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="1" required aria-describedby="quantity-error">
           </div>
-          <input id="quantity-range" type="range" min="1" max="20" value="1" step="1" aria-label="Количество NFC-карт">
-          <div class="calculator-range-labels" aria-hidden="true"><span id="quantity-minimum">1</span><span id="quantity-maximum">20</span></div>
-          <p id="quantity-error" class="calculator-error" role="alert" hidden>Введите целое число от 1 до 20.</p>
-          <a id="telegram-bulk" class="calculator-bulk" href="https://t.me/nikawak">Больше 20 карт? Обсудить тираж в Telegram</a>
+          <input id="quantity-range" type="range" min="1" max="100" value="1" step="1" aria-label="Количество NFC-карт">
+          <div class="calculator-range-labels" aria-hidden="true"><span id="quantity-minimum">1</span><span id="quantity-maximum">100</span></div>
+          <p id="quantity-error" class="calculator-error" role="alert" hidden>Введите целое число карт от 1.</p>
         </div>
 
         <fieldset class="calculator-field">
@@ -90,9 +89,9 @@
 
     <section class="calculator-tariffs" id="card-prices" aria-labelledby="tariffs-title" hidden>
       <h2 id="tariffs-title">Цены по тиражу</h2>
-      <p>Цены указаны за весь тираж со стандартным дизайном.</p>
+      <p>Цена за карту применяется ко всему тиражу.</p>
       <table>
-        <thead><tr><th scope="col">Карт</th><th scope="col">Только карты</th><th scope="col">С мини-сайтом</th></tr></thead>
+        <thead><tr><th scope="col">Количество карт</th><th scope="col">Цена за карту</th></tr></thead>
         <tbody id="card-tiers"></tbody>
       </table>
     </section>
