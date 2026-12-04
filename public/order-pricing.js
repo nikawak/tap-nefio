@@ -1,20 +1,23 @@
 export const pricing = {
   currency: 'BYN',
-  cardTotals: [
-    30, 56, 84, 112, 125,
-    144, 163, 182, 201, 220,
-    238, 256, 274, 292, 310,
-    328, 346, 364, 382, 400,
+  maxOnlineQuantity: 20,
+  cardTiers: [
+    { min: 1, unitPrice: 35 },
+    { min: 2, unitPrice: 30 },
+    { min: 5, unitPrice: 28 },
+    { min: 10, unitPrice: 25 },
+    { min: 20, unitPrice: 22 },
   ],
-  siteConnection: 35,
+  siteConnection: 30,
   standardDesign: 0,
   customDesign: 25,
 };
 
 export function calculateOrder(quantity, { customDesign = false, includeSite = false } = {}) {
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > pricing.cardTotals.length) return null;
+  if (!Number.isSafeInteger(quantity) || quantity < pricing.cardTiers[0].min || quantity > pricing.maxOnlineQuantity) return null;
 
-  const cards = pricing.cardTotals[quantity - 1];
+  const tier = pricing.cardTiers.findLast(({ min }) => quantity >= min);
+  const cards = quantity * tier.unitPrice;
   const design = customDesign ? pricing.customDesign : pricing.standardDesign;
   const site = includeSite ? pricing.siteConnection : 0;
   return { cards, design, site, total: cards + design + site };

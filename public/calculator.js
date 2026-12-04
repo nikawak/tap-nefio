@@ -3,8 +3,8 @@ import { calculateOrder, pricing } from './order-pricing.js';
 const get = (id) => document.getElementById(id);
 const form = get('order-form');
 const { quantity, design, includeSite } = form.elements;
-const minimum = 1;
-const maximum = pricing.cardTotals.length;
+const minimum = pricing.cardTiers[0].min;
+const maximum = pricing.maxOnlineQuantity;
 const telegram = 'https://t.me/nikawak';
 const range = get('quantity-range');
 const orderLink = get('telegram-order');
@@ -39,10 +39,10 @@ bulkLink.href = bulkUrl.href;
 get('standard-price').textContent = designOptionPrice(pricing.standardDesign);
 get('custom-price').textContent = designOptionPrice(pricing.customDesign);
 get('connection-price').textContent = price(pricing.siteConnection);
-tiers.innerHTML = pricing.cardTotals.map((cards, index) => {
-  const count = index + 1;
-  const withSite = calculateOrder(count, { includeSite: true });
-  return `<tr><th scope="row">${counts.format(count)}</th><td>${price(cards)}</td><td>${price(withSite.total)}</td></tr>`;
+tiers.innerHTML = Array.from({ length: maximum - minimum + 1 }, (_, index) => {
+  const count = minimum + index;
+  const order = calculateOrder(count, { includeSite: true });
+  return `<tr><th scope="row">${counts.format(count)}</th><td>${price(order.cards)}</td><td>${price(order.total)}</td></tr>`;
 }).join('');
 
 function update() {
@@ -75,7 +75,7 @@ function update() {
     orderLink.removeAttribute('href');
   }
   activePriceRow?.removeAttribute('aria-current');
-  activePriceRow = order ? tiers.rows[count - 1] : null;
+  activePriceRow = order ? tiers.rows[count - minimum] : null;
   activePriceRow?.setAttribute('aria-current', 'true');
 }
 
