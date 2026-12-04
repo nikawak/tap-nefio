@@ -3,11 +3,11 @@ export const pricing = {
   cardTiers: [
     { min: 1, unitPrice: 30 },
     { min: 2, unitPrice: 28 },
-    { min: 4, unitPrice: 25 },
+    { min: 5, unitPrice: 25 },
     { min: 10, unitPrice: 22 },
     { min: 20, unitPrice: 20 },
   ],
-  siteConnection: 30,
+  siteConnection: 35,
   standardDesign: 0,
   customDesign: 25,
 };

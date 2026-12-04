@@ -7,7 +7,7 @@ import { createApp } from '../src/worker.js';
 
 test('the volume price applies to every card at each tier boundary', () => {
   const cases = [
-    [1, 30], [2, 28], [3, 28], [4, 25], [9, 25],
+    [1, 30], [2, 28], [4, 28], [5, 25], [9, 25],
     [10, 22], [19, 22], [20, 20], [21, 20], [150, 20],
   ];
   for (const [quantity, unitPrice] of cases) {
@@ -27,10 +27,10 @@ test('the volume price applies to every card at each tier boundary', () => {
 test('design and site are fixed one-time fees for any quantity', () => {
   for (const customDesign of [false, true]) {
     for (const includeSite of [false, true]) {
-      for (const quantity of [1, 3, 4, 9, 10, 19, 20, 21, 150]) {
+      for (const quantity of [1, 4, 5, 9, 10, 19, 20, 21, 150]) {
         const order = calculateOrder(quantity, { customDesign, includeSite });
         assert.equal(order.design, customDesign ? 25 : 0);
-        assert.equal(order.site, includeSite ? 30 : 0);
+        assert.equal(order.site, includeSite ? 35 : 0);
         assert.equal(order.total, order.cards + order.design + order.site);
       }
     }
@@ -99,11 +99,11 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   });
 
   const total = () => get('order-total').value.replace(/\s/g, ' ');
-  assert.equal(total(), '60 BYN');
-  assert.match(get('starter-package-price').textContent, /60\sBYN/);
-  assert.match(get('branded-package-price').textContent, /180\sBYN/);
-  assert.match(tierTable.innerHTML, /<th scope="row">2–3<\/th><td>28\sBYN<\/td>/);
-  assert.match(tierTable.innerHTML, /<th scope="row">4–9<\/th><td>25\sBYN<\/td>/);
+  assert.equal(total(), '65 BYN');
+  assert.match(get('starter-package-price').textContent, /65\sBYN/);
+  assert.match(get('branded-package-price').textContent, /185\sBYN/);
+  assert.match(tierTable.innerHTML, /<th scope="row">2–4<\/th><td>28\sBYN<\/td>/);
+  assert.match(tierTable.innerHTML, /<th scope="row">5–9<\/th><td>25\sBYN<\/td>/);
   assert.match(tierTable.innerHTML, /<th scope="row">От 20<\/th><td>20\sBYN<\/td>/);
   assert.match(get('custom-price').textContent, /25\sBYN/);
   assert.equal(Number(range.value), 1);
@@ -112,33 +112,34 @@ test('calculator packages, quantity controls and Telegram use the same prices', 
   assert.equal(quantity.valueAsNumber, 5);
   assert.equal(design.value, 'custom');
   assert.equal(includeSite.checked, true);
-  assert.equal(total(), '180 BYN');
+  assert.equal(total(), '185 BYN');
   get('starter-package').dispatchEvent(new Event('click'));
   assert.equal(quantity.valueAsNumber, 1);
   assert.equal(design.value, 'standard');
-  assert.equal(total(), '60 BYN');
+  assert.equal(total(), '65 BYN');
 
   quantity.value = '4';
   design.value = 'custom';
   includeSite.checked = true;
   form.input();
-  assert.equal(total(), '155 BYN');
+  assert.equal(total(), '172 BYN');
   assert.equal(Number(range.value), 4);
   const orderLink = get('telegram-order');
   const recipient = new URL(orderLink.href);
   assert.equal(recipient.origin + recipient.pathname, 'https://t.me/nikawak');
   assert.match(recipient.searchParams.get('text'), /NFC-карты Nefio\./);
   const message = recipient.searchParams.get('text').replace(/\u00a0/g, ' ');
-  assert.match(message, /NFC-карты, 4 шт\.: 100 BYN/);
+  assert.match(message, /NFC-карты, 4 шт\.: 112 BYN/);
   assert.match(message, /Индивидуальный дизайн: 25 BYN/);
-  assert.match(message, /Подключение сайта: 30 BYN/);
-  assert.match(message, /Итого по калькулятору: 155 BYN/);
-  assert.equal(tierTable.rows[2].attributes.get('aria-current'), 'true');
+  assert.match(message, /Подключение сайта: 35 BYN/);
+  assert.match(message, /Итого по калькулятору: 172 BYN/);
+  assert.equal(tierTable.rows[1].attributes.get('aria-current'), 'true');
   range.value = '5';
   form.input(range);
-  assert.equal(total(), '180 BYN');
+  assert.equal(total(), '185 BYN');
   assert.equal(quantity.valueAsNumber, 5);
   assert.match(get('custom-price').textContent, /25\sBYN/);
+  assert.equal(tierTable.rows[1].attributes.has('aria-current'), false);
   assert.equal(tierTable.rows[2].attributes.get('aria-current'), 'true');
 
   includeSite.checked = false;
