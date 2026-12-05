@@ -91,11 +91,87 @@ const chineseGuestText = {
   'ВКонтакте': 'VK',
   'Яндекс': 'Yandex',
 };
-const guestText = (text) => page.language === 'zh' && Object.hasOwn(chineseGuestText, text) ? chineseGuestText[text] : text;
+const englishGuestText = {
+  'Получатель': 'Recipient',
+  'Кому оставить чаевые?': 'Who would you like to tip?',
+  'Другие способы': 'Other payment methods',
+  'Тест': 'Test',
+  'Тестовый режим оплаты': 'Test payment mode',
+  'Быстрый выбор суммы': 'Select an amount',
+  'Сумма в BYN': 'Amount in BYN',
+  'От 1 до 300 BYN. Оплата откроется на странице bePaid.': 'From 1 to 300 BYN. Payment opens on bePaid.',
+  'К оплате': 'Continue to payment',
+  'Тестовый платёж подтверждён': 'Test payment confirmed',
+  'Спасибо за чаевые': 'Thanks for the tip',
+  'Оплата не завершена': 'Payment not completed',
+  'Проверяем оплату': 'Checking payment',
+  'Вернуться к способам оплаты': 'Back to payment methods',
+  'Статус появится после подтверждения bePaid.': 'Status will update once bePaid confirms payment.',
+  'Обновить статус': 'Refresh status',
+  'Предпросмотр чаевых': 'Tips preview',
+  'Оплата не открылась': 'Could not open payment',
+  'Открыть новую форму': 'Open a new payment form',
+  'Оплата картой через bePaid': 'Pay by card with bePaid',
+  'Платёжная ссылка bePaid': 'bePaid payment link',
+  'Бронирование': 'Book now',
+  'Условия': 'Offer details',
+  'Оцените нас на картах': 'Rate us on Maps',
+  'Оцените нас': 'Rate us',
+  'Пожалуйста, поделитесь впечатлениями. Спасибо, что выбираете нас!': 'Tell us about your visit. Thanks for choosing us!',
+  'Время работы': 'Opening hours',
+  'Сеть': 'Network',
+  'Пароль': 'Password',
+  'Скопировать пароль': 'Copy password',
+  'Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.': 'Open Wi-Fi settings on your phone and select the guest network.',
+  'Забронировать столик': 'Book a table',
+  'Адрес': 'Address',
+  'Позвонить': 'Call',
+  'Построить маршрут': 'Get directions',
+  'Официальный сайт': 'Official website',
+  'Чаевые': 'Tips',
+  'Оставить чаевые': 'Leave a tip',
+  'На страницу заведения': 'Back to the venue',
+  'Категории': 'Categories',
+  'Открыть на': 'Open at',
+  'Предпросмотр черновика': 'Draft preview',
+  'Пароль скопирован': 'Password copied',
+  'Дата и время визита по Минску': 'Date and time in Minsk time',
+  'Дата': 'Date',
+  'Время': 'Time',
+  'Количество гостей': 'Number of guests',
+  'Имя': 'Name',
+  'Телефон': 'Phone',
+  'Комментарий (по желанию)': 'Comment (optional)',
+  'Предпросмотр формы': 'Form preview',
+  'Заведение получит ваши контакты для подтверждения.': 'The venue will use your contact details to confirm.',
+  'Отправить заявку': 'Send request',
+  'Заявка отправлена. Дождитесь подтверждения заведения.': 'Request sent. Please wait for the venue to confirm.',
+  'Получать статус заявки в Telegram': 'Get booking updates on Telegram',
+  'Откройте бота и нажмите «Запустить».': 'Open the bot and tap Start.',
+  'Оценка от 1 до 5': 'Rating from 1 to 5',
+  'Спасибо за оценку': 'Thanks for your rating',
+  'Что вам не понравилось?': 'What could have been better?',
+  'Расскажите, что можно улучшить': 'Tell us what we could improve',
+  'Имя (по желанию)': 'Name (optional)',
+  'Место или филиал (по желанию)': 'Table or branch (optional)',
+  'Отзыв и указанные данные увидит администратор заведения.': 'The venue manager will see your feedback and the details you provide.',
+  'Отправить заведению': 'Send to the venue',
+  'Отзыв отправлен заведению': 'Feedback sent to the venue',
+  'Закрыть': 'Close',
+  'Не удалось отправить. Проверьте данные и попробуйте ещё раз.': 'Could not submit. Check your details and try again.',
+  'Меню': 'Menu',
+  'Услуги': 'Services',
+  'Меню пока пустое': 'The menu is empty',
+  'Список услуг пока пуст': 'No services listed yet',
+  'ВКонтакте': 'VK',
+  'Яндекс': 'Yandex',
+};
+const guestDictionary = page.language === 'zh' ? chineseGuestText : page.language === 'en' ? englishGuestText : {};
+const guestText = (text) => Object.hasOwn(guestDictionary, text) ? guestDictionary[text] : text;
 const svg = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/assets/icons.svg#${name}"/></svg>`;
 const html = (value = '') => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const nf = new Intl.NumberFormat('ru-RU');
-const money = (value, currency) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency }).format(value / 100);
+const money = (value, currency) => new Intl.NumberFormat(page.language === 'en' ? 'en-GB' : page.language === 'zh' ? 'zh-CN' : 'ru-RU', { style: 'currency', currency }).format(value / 100);
 const dateLabel = (value, options) => new Intl.DateTimeFormat('ru-RU', { ...options, timeZone: 'UTC' }).format(new Date(value + 'T00:00:00Z')).replace('.', '');
 const actionInfo = {
   menu: ['Открытия каталога', 'book'], maps: ['Переходы к отзывам', 'star'],
@@ -990,12 +1066,15 @@ const languageFields = [
   ['opening_hours', 'Время работы', 500, true], ['contact_address', 'Адрес', 350],
   ['offer_title', 'Заголовок акции', 120], ['offer_description', 'Условия акции', 1500, true],
 ];
-const languageInput = (label, original, value, limit, attrs, multiline = false) => `<label>${label}
+const languageInput = (label, original, value, limit, attrs, multiline, lang) => `<label>${label}
   ${original ? `<small>Оригинал: ${html(original)}</small>` : ''}
-  ${multiline ? `<textarea lang="zh-Hans" rows="2" maxlength="${limit}" ${attrs}>${html(value)}</textarea>`
-    : `<input lang="zh-Hans" maxlength="${limit}" ${attrs} value="${html(value)}">`}</label>`;
+  ${multiline ? `<textarea lang="${lang}" rows="2" maxlength="${limit}" ${attrs}>${html(value)}</textarea>`
+    : `<input lang="${lang}" maxlength="${limit}" ${attrs} value="${html(value)}">`}</label>`;
 function languagesForm(site, languages, items) {
-  const { enabled, version, site: translated, categories, items: translatedItems } = languages;
+  const language = new URLSearchParams(location.search).get('language') === 'en' ? 'en' : 'zh';
+  const lang = language === 'en' ? 'en' : 'zh-Hans';
+  const { enabled, version, site: translated, categories, items: translatedItems } = language === 'en' ? languages.english : languages;
+  const base = '/admin/sites/' + site.slug + '/languages';
   const own = (data, key) => Object.hasOwn(data, key) ? data[key] : undefined;
   const groups = new Map();
   for (const item of items) {
@@ -1003,21 +1082,30 @@ function languagesForm(site, languages, items) {
     groups.get(item.category).push(item);
   }
   return `<section class="panel form-panel"><h2>Языки мини-сайта</h2>
-    <p>Русский остаётся основным. На гостевой странице и во встроенном каталоге появится переключатель «Русский / 简体中文».</p>
-    <form id="languagesForm" class="form-stack" data-version="${version}">
-      <label class="check-row"><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Добавить упрощённый китайский</label>
-      <p>Кнопки и формы переводятся автоматически. Переводы текстов заведения можно добавить ниже. Пустое поле оставляет русский текст. Цены, фото и ссылки общие.</p>
+    <p>Русский остаётся основным. Дополнительные языки включаются отдельно для этого мини-сайта.</p>
+    <nav class="tabs" aria-label="Язык перевода">
+      <a data-nav href="${base}" class="${language === 'zh' ? 'selected' : ''}">Китайский</a>
+      <a data-nav href="${base}?language=en" class="${language === 'en' ? 'selected' : ''}">Английский</a>
+    </nav>
+    <form id="languagesForm" class="form-stack" data-version="${version}" data-language="${language}">
+      ${languages.autoTranslateAvailable ? `<div class="form-stack">
+        <p>Автоперевод отправит в Яндекс Переводчик тексты меню и категорий, описание страницы, часы работы и акции для пустых полей. Проверьте результат перед сохранением.</p>
+        <div><button type="button" class="button secondary" data-action="fill-translations">Заполнить пустые поля переводом</button></div>
+        <p role="status" data-translation-status></p>
+      </div>` : '<p>Автоперевод пока не подключён. Можно заполнить переводы вручную.</p>'}
+      <label class="check-row"><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> ${language === 'en' ? 'Добавить английский' : 'Добавить упрощённый китайский'}</label>
+      <p>Стандартные кнопки и формы уже переведены. Переводы текстов заведения можно проверить и поправить ниже. Пустое поле оставляет русский текст. Цены, фото и ссылки общие.</p>
       <div class="form-grid">${languageFields.map(([key, label, limit, multiline]) =>
-        languageInput(label, site[key], translated[key], limit, `data-language-site="${key}"`, multiline)).join('')}</div>
+        languageInput(label, site[key], translated[key], limit, `data-language-site="${key}"`, multiline, lang)).join('')}</div>
       ${groups.size ? `<h3>Перевод каталога</h3>${[...groups].map(([category, entries]) => `<details class="language-group">
         <summary>${html(category)} · ${entries.length}</summary><div class="form-stack">
-        ${languageInput('Название раздела', category, own(categories, category), 160, `data-language-category="${html(category)}"`)}
+        ${languageInput('Название раздела', category, own(categories, category), 160, `data-language-category="${html(category)}"`, false, lang)}
         ${entries.map((item) => {
           const translation = own(translatedItems, item.id) ?? {};
           const group = `data-language-item="${html(item.id)}"`;
           return `<div class="form-grid">
-            ${languageInput('Название позиции', item.name, translation.name, 160, group + ' data-language-field="name"')}
-            ${languageInput('Описание позиции', item.description, translation.description, 1500, group + ' data-language-field="description"', true)}
+            ${languageInput('Название позиции', item.name, translation.name, 160, group + ' data-language-field="name"', false, lang)}
+            ${languageInput('Описание позиции', item.description, translation.description, 1500, group + ' data-language-field="description"', true, lang)}
           </div>`;
         }).join('')}</div></details>`).join('')}` : ''}
       <p class="form-error" role="alert"></p><div class="form-footer"><button type="submit" class="button primary">Сохранить языки</button></div>
@@ -1211,18 +1299,19 @@ function setupCatalogNavigation() {
 }
 
 function languageSwitcher(model, path) {
-  if (!model.chineseEnabled) return '';
+  if (!model.guestLanguages?.length) return '';
   const params = new URLSearchParams(model.query);
   params.delete('lang');
   if (model.receipt?.cancelled) params.set('cancelled', '1');
-  const href = () => html(path + (params.size ? '?' + params : ''));
-  const russian = href();
-  params.set('lang', 'zh');
-  const chinese = href();
-  const isChinese = model.language === 'zh';
-  return `<nav class="guest-language" aria-label="${isChinese ? '语言' : 'Язык'}">
-    <a lang="ru" hreflang="ru" href="${russian}" ${isChinese ? '' : 'aria-current="page"'}>Русский</a>
-    <a lang="zh-Hans" hreflang="zh-Hans" href="${chinese}" ${isChinese ? 'aria-current="page"' : ''}>简体中文</a>
+  return `<nav class="guest-language" aria-label="${{ zh: '语言', en: 'Language' }[model.language] || 'Язык'}">
+    ${model.guestLanguages.map((lang) => {
+      const current = new URLSearchParams(params);
+      if (lang !== 'ru') current.set('lang', lang);
+      const href = html(path + (current.size ? '?' + current : ''));
+      const label = { ru: 'Русский', zh: '简体中文', en: 'English' }[lang];
+      const code = lang === 'zh' ? 'zh-Hans' : lang;
+      return `<a lang="${code}" hreflang="${code}" href="${href}" ${model.language === lang ? 'aria-current="page"' : ''}>${label}</a>`;
+    }).join('')}
   </nav>`;
 }
 
@@ -1251,7 +1340,7 @@ function landing(model) {
   app.querySelector('[data-open-booking]')?.addEventListener('click', () => bookingDialog(model));
   app.querySelector('[data-copy-wifi]')?.addEventListener('click', async () => {
     try { await copy(site.wifi_password); toast(guestText('Пароль скопирован')); }
-    catch (error) { toast(page.language === 'zh' ? '无法复制密码，请手动复制。' : error.message, 'close'); }
+    catch (error) { toast(({zh: '无法复制密码，请手动复制。', en: 'Could not copy the password. Copy it manually.'}[page.language] || error.message), 'close'); }
   });
   if (isCatalog) {
     setupCatalogNavigation();
@@ -1322,7 +1411,7 @@ function bookingDialog({ site, query, bookingTelegramAvailable }) {
       }
       result.focus();
     } catch (failure) {
-      error.textContent = page.language === 'zh' ? guestText('Не удалось отправить. Проверьте данные и попробуйте ещё раз.') : failure.message;
+      error.textContent = page.language && page.language !== 'ru' ? guestText('Не удалось отправить. Проверьте данные и попробуйте ещё раз.') : failure.message;
     } finally {
       submit.disabled = false;
     }
@@ -1333,7 +1422,7 @@ function feedbackDialog({ site, query, reviewProviders }) {
   const preview = new URLSearchParams(query).has('preview');
   showModal(guestText('Оцените нас'), `<form id="guestFeedbackForm" class="form-stack" method="post">
     <fieldset class="feedback-stars"><legend class="sr-only">${guestText('Оценка от 1 до 5')}</legend>
-      ${[1, 2, 3, 4, 5].map((rating) => `<label><input class="sr-only" name="rating" type="radio" value="${rating}" aria-label="${page.language === 'zh' ? rating + ' / 5 分' : rating + ' из 5'}"><span>${svg('star', 26)}</span></label>`).join('')}
+      ${[1, 2, 3, 4, 5].map((rating) => `<label><input class="sr-only" name="rating" type="radio" value="${rating}" aria-label="${page.language === 'zh' ? rating + ' / 5 分' : page.language === 'en' ? rating + ' out of 5' : rating + ' из 5'}"><span>${svg('star', 26)}</span></label>`).join('')}
     </fieldset>
     <p class="feedback-thanks" hidden>${guestText('Спасибо за оценку')}</p>
     <div class="feedback-extra form-stack" hidden>
@@ -1382,7 +1471,7 @@ function feedbackDialog({ site, query, reviewProviders }) {
       thanks.textContent = guestText('Отзыв отправлен заведению');
       thanks.hidden = false;
     } catch (failure) {
-      error.textContent = page.language === 'zh' ? guestText('Не удалось отправить. Проверьте данные и попробуйте ещё раз.') : failure.message;
+      error.textContent = page.language && page.language !== 'ru' ? guestText('Не удалось отправить. Проверьте данные и попробуйте ещё раз.') : failure.message;
     } finally {
       submit.disabled = false;
     }
@@ -1430,12 +1519,12 @@ function tipsLanding(model) {
     content = `<p class="tip-provider">${html(guestText(model.chosen.label))}</p><p>${recipient(model.chosen)}</p>`;
   } else {
     title = guestText('Оплата не открылась');
-    content = `<p class="tip-note">${html(page.language === 'zh' ? '请核对金额后重试。' : model.error)}</p><a class="public-button" href="${html(locationFor('/bepaid'))}">${guestText('Открыть новую форму')}</a>`;
+    content = `<p class="tip-note">${html(({zh: '请核对金额后重试。', en: 'Check the amount and try again.'}[page.language] || model.error))}</p><a class="public-button" href="${html(locationFor('/bepaid'))}">${guestText('Открыть новую форму')}</a>`;
   }
   document.body.classList.add('landing-body', 'landing-' + site.theme);
   app.innerHTML = `<main class="tip-page"><section class="tip-page-card">${siteIcon(site)}
     <p class="tip-venue">${html(site.name)}</p><h1>${title}</h1>${content}
-    ${model.chineseEnabled ? languageSwitcher(model, location.pathname) : ''}
+    ${model.guestLanguages?.length ? languageSwitcher(model, location.pathname) : ''}
     <a class="tip-home" href="${html(home)}">${guestText('На страницу заведения')}</a></section></main>`;
   const form = document.querySelector('#tipAmountForm');
   if (form) {
@@ -2187,6 +2276,51 @@ async function publishMenuDraft(slug) {
   }
 }
 
+function translationField(input) {
+  const { languageSite, languageCategory, languageItem, languageField } = input.dataset;
+  if (languageSite !== undefined) {
+    return ['description', 'opening_hours', 'offer_title', 'offer_description'].includes(languageSite) ? ['site', languageSite] : null;
+  }
+  if (languageCategory !== undefined) return ['categories', languageCategory];
+  return ['items', languageItem, languageField];
+}
+
+async function fillLanguageDraft(trigger) {
+  const form = trigger.closest('#languagesForm');
+  const status = form.querySelector('[data-translation-status]');
+  const fields = new Map([...form.querySelectorAll('[data-language-site], [data-language-category], [data-language-item]')]
+    .filter((input) => !input.value.trim() && translationField(input)).map((input) => [JSON.stringify(translationField(input)), input]));
+  if (!fields.size) { status.textContent = 'Пустых полей нет.'; return; }
+  const submit = form.querySelector('[type="submit"]');
+  const keys = [...fields.keys()];
+  const controller = new AbortController();
+  trigger.disabled = true;
+  submit.disabled = true;
+  let filled = 0;
+  try {
+    for (let offset = 0; offset < keys.length && form.isConnected; offset += 20) {
+      status.textContent = `Автоперевод: заполнено ${filled} полей…`;
+      const requested = keys.slice(offset, offset + 20).filter((key) => !fields.get(key).value.trim()).map((key) => JSON.parse(key));
+      if (!requested.length) continue;
+      const { fields: translations } = await api('/api/sites/' + state.details.site.slug + '/languages/translate', {
+        method: 'POST', signal: controller.signal, body: { language: form.dataset.language, fields: requested },
+      });
+      if (!form.isConnected) break;
+      for (const { path, value } of translations) {
+        const input = fields.get(JSON.stringify(path));
+        if (input && !input.value.trim()) { input.value = value; filled++; }
+      }
+    }
+    status.textContent = filled ? `Заполнено полей: ${filled}. Проверьте и сохраните перевод.` : 'Нет исходных текстов для автоперевода.';
+  } catch (error) {
+    status.textContent = filled ? `Заполнено полей: ${filled}. ${error.message}` : error.message;
+  } finally {
+    controller.abort();
+    trigger.disabled = false;
+    submit.disabled = false;
+  }
+}
+
 async function onClick(event) {
   const documentAction = event.target.closest('[data-doc-action]');
   if (documentAction && route().name === 'documents') return documentsPanel?.onClick(documentAction, route(), state.data);
@@ -2210,6 +2344,7 @@ async function onClick(event) {
     return;
   }
   const action = trigger.dataset.action;
+  if (action === 'fill-translations') { await fillLanguageDraft(trigger); return; }
   if (action.endsWith('-tip-staff')) {
     const slug = route().site;
     const settings = state.data?.report?.settings;
@@ -2446,7 +2581,7 @@ async function onSubmit(event) {
       for (const input of form.querySelectorAll('[data-language-item]')) {
         if (input.value.trim()) (items[input.dataset.languageItem] ??= {})[input.dataset.languageField] = input.value;
       }
-      await api(base + '/languages', { method: 'PUT', version: form.dataset.version, body: {
+      await api(base + '/languages/' + form.dataset.language, { method: 'PUT', version: form.dataset.version, body: {
         enabled: form.elements.enabled.checked, site: pairs('[data-language-site]', 'languageSite'),
         categories: pairs('[data-language-category]', 'languageCategory'), items,
       } });

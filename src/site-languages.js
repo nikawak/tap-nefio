@@ -5,13 +5,17 @@ export const siteTranslationFields = {
 const itemFields = { name: 160, description: 1500 };
 const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
-export function readChinese(site) {
-  const stored = JSON.parse(site.chinese_content || '{}');
-  return { enabled: !!site.chinese_enabled, version: site.languages_version ?? 1,
+export const languageColumns = { zh: 'chinese', en: 'english' };
+export const enabledLanguages = (site) => ['ru', ...Object.keys(languageColumns).filter((lang) => !!site[languageColumns[lang] + '_enabled'])];
+
+export function readTranslation(site, language = 'zh') {
+  const column = languageColumns[language];
+  const stored = JSON.parse(site[column + '_content'] || '{}');
+  return { enabled: !!site[column + '_enabled'], version: site.languages_version ?? 1,
     site: stored.site ?? {}, categories: stored.categories ?? {}, items: stored.items ?? {} };
 }
 
-export function cleanChinese(value, items, invalid) {
+export function cleanTranslation(value, items, invalid) {
   if (!isRecord(value) || typeof value.enabled !== 'boolean' || !isRecord(value.site)
     || !isRecord(value.categories) || !isRecord(value.items)) invalid();
   const cleanText = (value, limit) => {

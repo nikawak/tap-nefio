@@ -4,7 +4,8 @@ import {
 import { bookingEmailReady, deliverBookingEmails } from './booking-email.js';
 import { bookingsEnabled } from './features.js';
 import { documentsAPI } from './documents.js';
-import { cleanChinese, readChinese, translateItem, translateSite } from './site-languages.js';
+import { cleanTranslation, enabledLanguages, languageColumns, readTranslation, translateItem, translateSite } from './site-languages.js';
+import { autoTranslateAvailable, fillTranslations } from './auto-translate.js';
 
 const actionColumns = { maps: 'maps_url', telegram: 'telegram_url', instagram: 'instagram_url', vk: 'vk_url' };
 const contactColumns = Object.values(actionColumns);
@@ -713,7 +714,7 @@ function normalizeGuestOrder(order) {
 }
 
 function siteWithPhotos({ logo_key, cover_key, menu_order_version, services_order_version, legacy_services, show_services, services_url,
-  hidden_links, guest_block_styles, chinese_enabled, chinese_content, languages_version, ...site }, preview = false, includeBookings = true) {
+  hidden_links, guest_block_styles, chinese_enabled, chinese_content, english_enabled, english_content, languages_version, ...site }, preview = false, includeBookings = true) {
   if (site.guest_order !== undefined) {
     const order = normalizeGuestOrder(JSON.parse(site.guest_order)).filter((key) => guestBlocks.includes(key));
     if (!order.includes('offer')) order.unshift('offer');
@@ -1721,13 +1722,32 @@ async function api(request, url, env) {
   const [, slug, section, key] = route;
   if (section === 'bookings' && !includeBookings) fail(404, 'Раздел не найден.');
   const site = await allowedSite(db, user, slug);
-  if (section === 'languages' && !key && method === 'PUT') {
+  if (section === 'languages' && key === 'translate' && method === 'POST') {
+    const { language, fields } = await body(request);
+    if (typeof language !== 'string' || !Object.hasOwn(languageColumns, language)) fail(400, 'Выберите язык перевода.');
+    const items = await all(db, "SELECT id, name, category, description FROM items WHERE site_id=? AND catalog='menu'", site.id);
+    const charge = async () => {
+      const now = nowSeconds();
+      const hour = Math.floor(now / 3600) * 3600;
+      const admitted = await q(db, `INSERT INTO request_budgets (kind, scope, window_start, used)
+        VALUES ('translation', ?, ?, 1) ON CONFLICT (kind, scope) DO UPDATE SET
+          used=CASE WHEN window_start = excluded.window_start THEN used+1 ELSE 1 END,
+          window_start=excluded.window_start
+        WHERE window_start < excluded.window_start OR (window_start = excluded.window_start AND used < 100) RETURNING used`,
+        site.id, hour).first();
+      if (!admitted) throw Object.assign(new Error('Лимит автоперевода. Повторите позже.'),
+        { status: 429, retryAfter: hour + 3600 - now });
+    };
+    return json({ fields: await fillTranslations(env, site, items, readTranslation(site, language), language, fields, charge, fail) });
+  }
+  if (section === 'languages' && (!key || Object.hasOwn(languageColumns, key)) && method === 'PUT') {
+    const column = languageColumns[key || 'zh'];
     const version = expectedVersion(request);
     const data = await body(request, 1024 * 1024);
     const items = await all(db, "SELECT id, category FROM items WHERE site_id=? AND catalog='menu'", site.id);
-    const content = cleanChinese(data, items, () => fail(400, 'Проверьте переводы. Если каталог изменился, обновите страницу.'));
-    if (!await q(db, 'UPDATE sites SET chinese_enabled=?, chinese_content=?, languages_version=languages_version+1 ' +
-      'WHERE id=? AND languages_version=? RETURNING id', Number(data.enabled), JSON.stringify(content), site.id, version).first()) {
+    const content = cleanTranslation(data, items, () => fail(400, 'Проверьте переводы. Если каталог изменился, обновите страницу.'));
+    if (!await q(db, `UPDATE sites SET ${column}_enabled=?, ${column}_content=?, languages_version=languages_version+1
+      WHERE id=? AND languages_version=? RETURNING id`, Number(data.enabled), JSON.stringify(content), site.id, version).first()) {
       fail(409, 'Переводы уже изменились. Обновите страницу и повторите действие.');
     }
     return json({ ok: true });
@@ -1744,7 +1764,7 @@ async function api(request, url, env) {
       'FROM site_admins a LEFT JOIN admin_profiles p ON p.email=a.email WHERE a.site_id=? ORDER BY p.first_name, p.last_name, a.email', site.id) : [];
     const tips = user.role === 'owner' ? getTipForm(await tipSettings(db, site.id), env) : null;
     const unreadFeedback = (await q(db, 'SELECT COUNT(*) AS count FROM site_feedback WHERE site_id=? AND read_at IS NULL', site.id).first()).count;
-    return json({ user, site: siteWithPhotos(site, true, includeBookings), ...snapshot, languages: readChinese(site), admins, tips, unreadFeedback });
+    return json({ user, site: siteWithPhotos(site, true, includeBookings), ...snapshot, languages: { ...readTranslation(site), english: readTranslation(site, 'en'), autoTranslateAvailable: autoTranslateAvailable(env) }, admins, tips, unreadFeedback });
   }
   if (section === 'feedback' && !key && method === 'GET') return feedbackInbox(db, url.searchParams, { filter: '', args: [] }, site.id);
   if (section === 'feedback' && key && method === 'PUT') {
@@ -1887,7 +1907,7 @@ function shell(assets, data = null, status = 200, state = {}, noIndex = false) {
   const safeTitle = title.replace(/[&<>"']/g, (character) => escapes[character]);
   const payload = JSON.stringify(data || state).replace(/</g, '\\u003c');
   const html = assets['index.html'].text.replace('<!--app-data-->', () => payload).replace('<!--page-title-->', () => safeTitle)
-    .replace('<html lang="ru">', data?.language === 'zh' ? '<html lang="zh-Hans">' : '<html lang="ru">');
+    .replace('<html lang="ru">', '<html lang="' + ({ zh: 'zh-Hans', en: 'en' }[data?.language] || 'ru') + '">');
   return htmlResponse(html, status, noIndex || data?.draftPreview);
 }
 
@@ -1936,7 +1956,7 @@ async function startCheckout(request, url, env, site, settings, source, ctx, lan
     (id,site_id,source,amount,test,shop_id,recipient,public_key,created_at) VALUES (?,?,?,?,?,?,?,?,?)
     ON CONFLICT (id) DO NOTHING`, id, site.id, source, amount, Number(test), settings.shop_id,
     settings.checkout_recipient, settings.public_key, new Date().toISOString()).run();
-  const resultPath = '/' + site.slug + '/tips/result/' + id + (language === 'zh' ? '?lang=zh' : '');
+  const resultPath = '/' + site.slug + '/tips/result/' + id + (language === 'en' || language === 'zh' ? '?lang=' + language : '');
   if (!result.meta.changes) {
     const previous = await q(db, 'SELECT amount, checkout_url, paid_day FROM tip_payments WHERE site_id=? AND id=?', site.id, id).first();
     if (previous?.paid_day) return redirect(resultPath);
@@ -1944,7 +1964,7 @@ async function startCheckout(request, url, env, site, settings, source, ctx, lan
     fail(409, 'Оплата по этой форме уже запрошена. Откройте новую форму для другого платежа.');
   }
   const resultUrl = new URL(resultPath, url.origin).href;
-  const cancelledUrl = resultUrl + (language === 'zh' ? '&' : '?') + 'cancelled=1';
+  const cancelledUrl = resultUrl + (resultUrl.includes('?') ? '&' : '?') + 'cancelled=1';
   const options = {
     checkout: {
       test, transaction_type: 'payment', attempts: 1,
@@ -2015,7 +2035,7 @@ async function tipsPage(request, url, env, assets, site, parts, preview, source,
   const { name, slug, theme, logo_url, logo_photo_url, type } = siteWithPhotos(site, preview);
   const publicSite = { name, slug, theme, logo_url, logo_photo_url, type };
   const data = { site: translation ? translateSite(publicSite, translation) : publicSite, query,
-    ...(site.chinese_enabled && { chineseEnabled: true, language }), draftPreview: site.status === 'draft' && preview };
+    ...(enabledLanguages(site).length > 1 && { chineseEnabled: !!site.chinese_enabled, guestLanguages: enabledLanguages(site), language }), draftPreview: site.status === 'draft' && preview };
   const show = (view) => shell(assets, { ...data, ...view }, 200, {}, preview);
   const missing = () => shell(assets, null, 404, { view: 'missing' });
   if (section === 'result') {
@@ -2090,10 +2110,11 @@ async function publicPage(request, url, env, assets, ctx) {
   const next = new URLSearchParams();
   if (source === 'nfc') next.set('nfc', site.nfc_key);
   if (previewAllowed) next.set('preview', '1');
-  const chineseEnabled = !!site.chinese_enabled;
-  const language = chineseEnabled && url.searchParams.get('lang') === 'zh' ? 'zh' : 'ru';
-  const translation = language === 'zh' ? readChinese(site) : null;
-  if (language === 'zh') next.set('lang', 'zh');
+  const guestLanguages = enabledLanguages(site);
+  const requestedLanguage = url.searchParams.get('lang');
+  const language = guestLanguages.includes(requestedLanguage) ? requestedLanguage : 'ru';
+  const translation = language === 'ru' ? null : readTranslation(site, language);
+  if (translation) next.set('lang', language);
   const query = next.size ? '?' + next : '';
   if (isAlias) return redirect('/' + site.slug + query);
   if (tipRoute) {
@@ -2133,7 +2154,7 @@ async function publicPage(request, url, env, assets, ctx) {
     'SELECT 1 FROM site_tip_staff WHERE site_id=? AND enabled=1 LIMIT 1', site.id).first());
   const response = shell(assets, { view: catalog ? 'catalog' : 'public', site: publicSite,
     items: items.map((item) => itemWithPhoto(translation ? translateItem(item, translation) : item, !!previewAllowed)), tips,
-    ...(chineseEnabled && { chineseEnabled, language }),
+    ...(guestLanguages.length > 1 && { chineseEnabled: !!site.chinese_enabled, guestLanguages, language }),
     ...(hasPersonalTips && { hasPersonalTips }),
     ...(catalog && catalogLinks.length > 0 && { catalogLinks }),
     ...(!catalog && site.show_menu && externalCatalogRedirect && { externalCatalogRedirect }),
