@@ -29,32 +29,17 @@
     <section class="about-hero" aria-labelledby="about-title">
       <div class="about-intro">
         <h1 id="about-title">Мини-сайт заведения <em>по NFC-метке</em></h1>
-        <p>Гость подносит телефон к метке и открывает каталог заведения. Вы меняете содержимое в панели, а адрес страницы остаётся прежним.</p>
+        <p>Гость подносит телефон к метке и открывает мини-сайт заведения. Вы меняете содержимое в панели, а адрес страницы остаётся прежним.</p>
         <div class="about-actions">
           <a class="about-button about-button-primary" href="#demos">Посмотреть примеры</a>
           <a class="about-button about-button-outline" href="#how">Как работает NFC</a>
         </div>
       </div>
       <div class="about-stage">
-        <img class="about-stage-photo" src="/assets/about-nfc.jpg" alt="Иллюстрация NFC-метки на столе кофейни" width="1024" height="1024" fetchpriority="high">
-        <a class="about-phone" href="/coffe1" aria-label="Открыть гостевую страницу «Кофе 01»">
-          <div class="about-phone-screen" aria-hidden="true">
-            <img class="about-phone-cover" src="/assets/coffe1/cover.jpg" alt="" width="1440" height="960">
-            <div class="about-phone-venue">
-              <img src="/assets/coffe1/logo.png" alt="" width="40" height="40">
-              <div><span>Кофейня</span><strong>Кофе 01</strong></div>
-            </div>
-            <div class="about-phone-actions">
-              <span><svg width="16" height="16"><use href="/assets/icons.svg#utensils"/></svg>Меню</span>
-              <span><svg width="16" height="16"><use href="/assets/icons.svg#gift"/></svg>Подарки и акции</span>
-              <div>
-                <svg width="19" height="19"><use href="/assets/icons.svg#telegram"/></svg>
-                <svg width="19" height="19"><use href="/assets/icons.svg#instagram"/></svg>
-                <svg width="19" height="19"><use href="/assets/icons.svg#vk"/></svg>
-              </div>
-            </div>
-          </div>
-        </a>
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcset="/assets/about-nfc-still.jpg">
+          <img class="about-stage-photo" src="/assets/about-nfc-demo.gif" alt="Телефон подносят к NFC-метке; после нажатия на уведомление открывается мини-сайт «Кофе 01». Гость прокручивает страницу и нажимает «Меню»." width="680" height="680" fetchpriority="high">
+        </picture>
       </div>
     </section>
 
@@ -63,67 +48,6 @@
         <h2 id="how-title">Как это работает</h2>
         <p>Одна и та же страница открывается по NFC-метке, QR-коду или обычной ссылке.</p>
       </div>
-      <figure class="about-tap-demo" data-tap-step="0">
-        <div class="about-tap-visual" aria-hidden="true">
-          <svg viewBox="0 0 430 285" focusable="false">
-            <ellipse cx="227" cy="254" rx="162" ry="17" fill="#081e17" opacity=".55"/>
-            <g transform="translate(230 154) rotate(10 57 51)">
-              <rect x="3" y="6" width="116" height="102" rx="17" fill="#0a1c17"/>
-              <rect width="116" height="102" rx="17" fill="#203b31" stroke="#698475" stroke-width="2"/>
-              <circle cx="58" cy="39" r="22" fill="none" stroke="#91af9f" stroke-width="1.5"/>
-              <path d="M47 29v19m0-16c11-10 5 19 19 11m0-14v19" fill="none" stroke="#dff7a0" stroke-width="2" stroke-linecap="round"/>
-              <text x="58" y="81" text-anchor="middle" fill="#f3f8ed" font-size="15" font-weight="700" letter-spacing="2">NEFIO</text>
-            </g>
-            <g class="about-tap-signal" fill="none" stroke="#dff7a0" stroke-width="2.5" stroke-linecap="round">
-              <path d="M259 135q11-9 22 0m-27-7q16-14 32 0m-37-7q21-20 42 0"/>
-            </g>
-            <g transform="translate(110 20)">
-              <g class="about-tap-phone">
-                <rect x="6" y="7" width="136" height="228" rx="21" fill="#081b15" opacity=".5"/>
-                <rect width="136" height="228" rx="21" fill="#162621" stroke="#8da99e" stroke-width="2.5"/>
-                <rect x="6" y="6" width="124" height="216" rx="16" fill="#b9d1c1"/>
-                <g class="about-tap-lock" fill="#284c3f" text-anchor="middle">
-                  <text x="68" y="51" font-size="25" font-weight="700">12:30</text>
-                  <path d="M13 187Q43 141 75 182T130 181v25q0 16-16 16H22q-16 0-16-16v-10z" fill="#9abfae"/>
-                </g>
-                <g class="about-tap-menu">
-                  <rect x="6" y="6" width="124" height="216" rx="16" fill="#fcfcf5"/>
-                  <path d="M22 6h92q16 0 16 16v57H6V22Q6 6 22 6z" fill="#365b49"/>
-                  <text x="17" y="62" fill="#f9fff3" font-size="20" font-weight="700">Кофе 01</text>
-                  <text x="17" y="105" fill="#213d32" font-size="15" font-weight="700">Меню</text>
-                  <rect x="17" y="119" width="102" height="32" rx="6" fill="#edf1e8"/>
-                  <rect x="17" y="157" width="102" height="32" rx="6" fill="#edf1e8"/>
-                  <text x="23" y="139" fill="#254238" font-size="11">Капучино</text>
-                  <text x="23" y="177" fill="#254238" font-size="11">Сырники</text>
-                  <rect x="45" y="209" width="45" height="4" rx="2" fill="#9aafa0"/>
-                </g>
-                <g class="about-tap-notice">
-                  <rect x="12" y="68" width="112" height="57" rx="10" fill="#f9fcf7"/>
-                  <circle cx="27" cy="86" r="8" fill="#d9edab"/>
-                  <path d="M24 86q3-4 6 0m-5 2q2-2 4 0" fill="none" stroke="#325143" stroke-width="1.1" stroke-linecap="round"/>
-                  <text x="39" y="90" fill="#233e34" font-size="10" font-weight="700">Уведомление NFC</text>
-                  <text x="22" y="111" fill="#3e594e" font-size="12">Открыть nefio.site</text>
-                </g>
-                <rect x="49" y="13" width="38" height="6" rx="3" fill="#162621"/>
-              </g>
-            </g>
-          </svg>
-        </div>
-        <figcaption class="about-tap-caption">
-          <p class="about-tap-kicker">Глазами гостя</p>
-          <h3>От таблички до меню</h3>
-          <ol class="about-tap-steps">
-            <li>Поднесите телефон к NFC-табличке.</li>
-            <li>Нажмите на уведомление.</li>
-            <li>Меню откроется в браузере.</li>
-          </ol>
-          <div class="about-tap-actions">
-            <button type="button" class="about-button about-button-accent" data-tap-play hidden>Показать анимацию</button>
-            <a href="/coffe1/catalog">Открыть демо-меню</a>
-          </div>
-          <p class="about-tap-status" role="status" data-tap-status></p>
-        </figcaption>
-      </figure>
       <ol class="about-steps">
         <li><h3>Подготовьте страницу</h3><p>Добавьте логотип, каталог, контакты и ссылки на соцсети.</p></li>
         <li><h3>Разместите метку</h3><p>Поставьте её на стол, стойку или рядом с кассой. По этой же ссылке можно сделать QR-код.</p></li>
