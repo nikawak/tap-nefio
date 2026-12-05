@@ -226,3 +226,49 @@ svg { flex: none; vertical-align: middle; fill: none; stroke: currentColor; stro
   .about-demo > img { transition: transform 500ms var(--about-motion-ease); }
   .about-demo:hover > img { transform: scale(1.055); }
 }
+
+/* A short, opt-in illustration of reading the NFC plaque. */
+.about-tap-demo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  align-items: center;
+  margin: 0 0 clamp(1.6rem, 3vw, 2.6rem);
+  border-radius: 1.5rem;
+  overflow: hidden;
+  color: #f7fff6;
+  background: #153d30;
+}
+.about-tap-visual {
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 53% 58%, #315c49, #12352a 74%);
+}
+.about-tap-visual svg { display: block; width: min(100%, 30rem); height: auto; }
+.about-tap-phone { transform-box: fill-box; transform-origin: center; transform: translate(-29px, 2px) rotate(-8deg); }
+.about-tap-notice, .about-tap-menu { opacity: 0; }
+.about-tap-demo[data-tap-step="1"] .about-tap-phone { transform: translate(37px, 12px) rotate(5deg); }
+.about-tap-demo[data-tap-step="1"] .about-tap-notice { opacity: 1; }
+.about-tap-demo[data-tap-step="2"] .about-tap-menu { opacity: 1; }
+.about-tap-demo:not([data-tap-step="1"]) .about-tap-signal,
+.about-tap-demo[data-tap-step="2"] .about-tap-lock { opacity: 0; }
+.about-tap-caption { padding: clamp(1.25rem, 3.5vw, 3rem); }
+.about-tap-kicker { color: #dff7a0; font-size: .79rem; letter-spacing: .12em; font-weight: 750; text-transform: uppercase; }
+.about-tap-caption h3 { margin-top: .24rem; font-size: clamp(1.5rem, 2.8vw, 2.3rem); line-height: 1.1; }
+.about-tap-steps { display: grid; gap: .35rem; padding-left: 1.25rem; margin: .85rem 0 1.15rem; color: #ddede3; }
+.about-tap-steps li::marker { color: #dff7a0; font-weight: 750; }
+.about-tap-steps li[aria-current="step"] { color: #fff; font-weight: 750; }
+.about-tap-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.about-tap-actions button { font: inherit; font-weight: 730; cursor: pointer; }
+.about-tap-actions button[hidden] { display: none; }
+.about-tap-actions a:not(.about-button) { color: #edf9ee; text-decoration: underline; text-underline-offset: .22em; }
+.about-tap-demo :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.about-tap-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 680px) {
+  .about-tap-demo { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .about-tap-phone { transition: transform .6s var(--about-motion-ease); }
+  .about-tap-notice, .about-tap-menu, .about-tap-signal { transition: opacity .27s ease; }
+  .about-tap-demo[data-tap-step="1"] .about-tap-notice,
+  .about-tap-demo[data-tap-step="1"] .about-tap-signal { transition-delay: .32s; }
+}
