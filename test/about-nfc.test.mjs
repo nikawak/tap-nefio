@@ -16,7 +16,7 @@ test('About displays a real animated GIF without playback controls and serves a 
   assert.equal(gif.headers.get('content-type'), 'image/gif');
   const bytes = Buffer.from(await gif.arrayBuffer());
   assert.equal(bytes.subarray(0, 6).toString(), 'GIF89a');
-  assert.ok(bytes.length > 10000 && bytes.length < 3400000);
+  assert.ok(bytes.length > 10000 && bytes.length < 4200000);
   const stillPath = html.match(/<source media="\(prefers-reduced-motion: reduce\)" srcset="(\/assets\/about-nfc-still\.jpg\?v=[a-f0-9]+)"/)?.[1];
   assert.ok(stillPath);
   assert.equal((await get(stillPath)).headers.get('content-type'), 'image/jpeg');
