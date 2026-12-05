@@ -16,6 +16,82 @@ let activeLoad;
 let documentsPanel;
 let bookingSummaryLoading = false;
 const page = JSON.parse(document.querySelector('#page-data').textContent);
+const chineseGuestText = {
+  'Получатель': '收款人',
+  'Кому оставить чаевые?': '您想给谁小费？',
+  'Другие способы': '其他支付方式',
+  'Тест': '测试',
+  'Тестовый режим оплаты': '支付测试模式',
+  'Быстрый выбор суммы': '快速选择金额',
+  'Сумма в BYN': '金额（BYN）',
+  'От 1 до 300 BYN. Оплата откроется на странице bePaid.': '金额为 1 至 300 BYN。支付将在 bePaid 页面完成。',
+  'К оплате': '前往支付',
+  'Тестовый платёж подтверждён': '测试付款已确认',
+  'Спасибо за чаевые': '感谢您的小费',
+  'Оплата не завершена': '付款未完成',
+  'Проверяем оплату': '正在确认付款',
+  'Вернуться к способам оплаты': '返回支付方式',
+  'Статус появится после подтверждения bePaid.': 'bePaid 确认后将显示付款状态。',
+  'Обновить статус': '刷新状态',
+  'Предпросмотр чаевых': '小费页面预览',
+  'Оплата не открылась': '无法打开支付页面',
+  'Открыть новую форму': '重新打开付款表单',
+  'Оплата картой через bePaid': '通过 bePaid 使用银行卡支付',
+  'Платёжная ссылка bePaid': 'bePaid 支付链接',
+  'Бронирование': '预订',
+  'Условия': '活动详情',
+  'Оцените нас на картах': '在地图上评价我们',
+  'Оцените нас': '请给我们评分',
+  'Пожалуйста, поделитесь впечатлениями. Спасибо, что выбираете нас!': '欢迎分享您的体验，感谢您的光临！',
+  'Время работы': '营业时间',
+  'Сеть': '网络',
+  'Пароль': '密码',
+  'Скопировать пароль': '复制密码',
+  'Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.': '请打开手机的 Wi-Fi 设置并选择访客网络。',
+  'Забронировать столик': '预订餐桌',
+  'Адрес': '地址',
+  'Позвонить': '致电',
+  'Построить маршрут': '导航',
+  'Официальный сайт': '官方网站',
+  'Чаевые': '小费',
+  'Оставить чаевые': '支付小费',
+  'На страницу заведения': '返回商家主页',
+  'Категории': '分类',
+  'Открыть на': '在以下网站打开：',
+  'Предпросмотр черновика': '草稿预览',
+  'Пароль скопирован': '密码已复制',
+  'Дата и время визита по Минску': '到店日期和时间（明斯克时间）',
+  'Дата': '日期',
+  'Время': '时间',
+  'Количество гостей': '用餐人数',
+  'Имя': '姓名',
+  'Телефон': '电话号码',
+  'Комментарий (по желанию)': '备注（选填）',
+  'Предпросмотр формы': '表单预览',
+  'Заведение получит ваши контакты для подтверждения.': '商家将通过您的联系方式确认预订。',
+  'Отправить заявку': '提交预订',
+  'Заявка отправлена. Дождитесь подтверждения заведения.': '预订请求已提交，请等待商家确认。',
+  'Получать статус заявки в Telegram': '在 Telegram 查看预订状态',
+  'Откройте бота и нажмите «Запустить».': '打开机器人并点击「启动」。',
+  'Оценка от 1 до 5': '评分（1 到 5 分）',
+  'Спасибо за оценку': '感谢您的评分',
+  'Что вам не понравилось?': '您对哪些方面不满意？',
+  'Расскажите, что можно улучшить': '请告诉我们可以改进的地方',
+  'Имя (по желанию)': '姓名（选填）',
+  'Место или филиал (по желанию)': '座位或分店（选填）',
+  'Отзыв и указанные данные увидит администратор заведения.': '商家管理员可以看到您的反馈和所填信息。',
+  'Отправить заведению': '发送给商家',
+  'Отзыв отправлен заведению': '反馈已发送给商家',
+  'Закрыть': '关闭',
+  'Не удалось отправить. Проверьте данные и попробуйте ещё раз.': '提交失败。请检查所填信息后重试。',
+  'Меню': '菜单',
+  'Услуги': '服务',
+  'Меню пока пустое': '暂无菜单',
+  'Список услуг пока пуст': '暂无服务',
+  'ВКонтакте': 'VK',
+  'Яндекс': 'Yandex',
+};
+const guestText = (text) => page.language === 'zh' && Object.hasOwn(chineseGuestText, text) ? chineseGuestText[text] : text;
 const svg = (name, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><use href="/assets/icons.svg#${name}"/></svg>`;
 const html = (value = '') => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const nf = new Intl.NumberFormat('ru-RU');
@@ -909,13 +985,52 @@ function bookingsContent({ bookings, page, hasMore }, sites) {
   </section>`;
 }
 
+const languageFields = [
+  ['name', 'Название', 100], ['type', 'Тип заведения', 100], ['description', 'Описание', 1200, true],
+  ['opening_hours', 'Время работы', 500, true], ['contact_address', 'Адрес', 350],
+  ['offer_title', 'Заголовок акции', 120], ['offer_description', 'Условия акции', 1500, true],
+];
+const languageInput = (label, original, value, limit, attrs, multiline = false) => `<label>${label}
+  ${original ? `<small>Оригинал: ${html(original)}</small>` : ''}
+  ${multiline ? `<textarea lang="zh-Hans" rows="2" maxlength="${limit}" ${attrs}>${html(value)}</textarea>`
+    : `<input lang="zh-Hans" maxlength="${limit}" ${attrs} value="${html(value)}">`}</label>`;
+function languagesForm(site, languages, items) {
+  const { enabled, version, site: translated, categories, items: translatedItems } = languages;
+  const own = (data, key) => Object.hasOwn(data, key) ? data[key] : undefined;
+  const groups = new Map();
+  for (const item of items) {
+    if (!groups.has(item.category)) groups.set(item.category, []);
+    groups.get(item.category).push(item);
+  }
+  return `<section class="panel form-panel"><h2>Языки мини-сайта</h2>
+    <p>Русский остаётся основным. На гостевой странице и во встроенном каталоге появится переключатель «Русский / 简体中文».</p>
+    <form id="languagesForm" class="form-stack" data-version="${version}">
+      <label class="check-row"><input type="checkbox" name="enabled" ${enabled ? 'checked' : ''}> Добавить упрощённый китайский</label>
+      <p>Кнопки и формы переводятся автоматически. Переводы текстов заведения можно добавить ниже. Пустое поле оставляет русский текст. Цены, фото и ссылки общие.</p>
+      <div class="form-grid">${languageFields.map(([key, label, limit, multiline]) =>
+        languageInput(label, site[key], translated[key], limit, `data-language-site="${key}"`, multiline)).join('')}</div>
+      ${groups.size ? `<h3>Перевод каталога</h3>${[...groups].map(([category, entries]) => `<details class="language-group">
+        <summary>${html(category)} · ${entries.length}</summary><div class="form-stack">
+        ${languageInput('Название раздела', category, own(categories, category), 160, `data-language-category="${html(category)}"`)}
+        ${entries.map((item) => {
+          const translation = own(translatedItems, item.id) ?? {};
+          const group = `data-language-item="${html(item.id)}"`;
+          return `<div class="form-grid">
+            ${languageInput('Название позиции', item.name, translation.name, 160, group + ' data-language-field="name"')}
+            ${languageInput('Описание позиции', item.description, translation.description, 1500, group + ' data-language-field="description"', true)}
+          </div>`;
+        }).join('')}</div></details>`).join('')}` : ''}
+      <p class="form-error" role="alert"></p><div class="form-footer"><button type="submit" class="button primary">Сохранить языки</button></div>
+    </form></section>`;
+}
 function detailContent(current, bundle) {
-  const { site, items, admins, notifications } = bundle;
+  const { site, items, admins, notifications, languages } = bundle;
   const base = '/admin/sites/' + site.slug;
   const owner = state.user.role === 'owner';
   const catalog = catalogLabel(site);
   const tabs = [['catalog', catalog.title, catalog.icon, base + '/catalog'],
     ['guest', 'Для гостей', 'globe', base + '/guest'],
+    ['languages', 'Языки', 'globe', base + '/languages'],
     ...(owner ? [['settings', 'Настройки', 'settings', base + '/settings'], ['access', 'Доступ', 'users', base + '/access']]
       : [['theme', 'Оформление', 'palette', base + '/theme']])];
   const active = tabs.some(([key]) => key === current.tab) ? current.tab : 'catalog';
@@ -928,6 +1043,7 @@ function detailContent(current, bundle) {
     <nav class="tabs" aria-label="Редактирование мини-сайта">${tabs.map(([key, label, icon, href]) => `<a data-nav href="${href}" class="${active === key ? 'selected' : ''}" ${active === key ? 'aria-current="page"' : ''}>${svg(icon, 18)}${label}</a>`).join('')}</nav>
     ${active === 'catalog' ? itemsContent(site, items) : ''}
     ${active === 'guest' ? `<div class="guest-settings">${offerSettings(site)}${state.bookingsEnabled ? bookingSettings(site, notifications) : ''}${reviewSettings(site)}${owner ? telegramSettings(notifications) : ''}${guestLayoutForm(site)}</div>` : ''}
+    ${active === 'languages' ? languagesForm(site, languages, items) : ''}
     ${active === 'settings' ? `<section class="panel form-panel"><h2>Настройки страницы</h2>${siteForm(site)}</section>` : ''}
     ${active === 'theme' ? `<section class="panel form-panel"><h2>Оформление страницы</h2><form id="themeForm" class="form-stack">
       <input type="hidden" name="previous_theme" value="${html(site.theme)}">${themePicker(site.theme)}
@@ -938,12 +1054,12 @@ function detailContent(current, bundle) {
 
 function appointmentButton(url) {
   const byPhone = url.startsWith('tel:');
-  return `<a class="public-button main-action" href="${html(url)}"${byPhone ? '' : ' target="_blank" rel="noopener noreferrer"'}><span>${svg(byPhone ? 'phone' : 'calendar')}Бронирование</span>${byPhone ? '' : svg('external', 16)}</a>`;
+  return `<a class="public-button main-action" href="${html(url)}"${byPhone ? '' : ' target="_blank" rel="noopener noreferrer"'}><span>${svg(byPhone ? 'phone' : 'calendar')}${guestText('Бронирование')}</span>${byPhone ? '' : svg('external', 16)}</a>`;
 }
 
 function guestOffer(site) {
   if (!site.offer_title) return '';
-  const conditions = site.offer_description ? '<span class="guest-offer-link">Условия</span>' : '';
+  const conditions = site.offer_description ? `<span class="guest-offer-link">${guestText('Условия')}</span>` : '';
   const content = `<span class="guest-offer-label"><span class="guest-offer-mark">${svg('gift', 22)}</span><span class="guest-offer-copy"><strong>${html(site.offer_title)}</strong>${conditions}</span></span>`;
   return site.offer_description
     ? `<button class="public-button guest-offer" type="button" data-open-offer aria-haspopup="dialog">${content}</button>`
@@ -951,10 +1067,10 @@ function guestOffer(site) {
 }
 
 function guestReview(reviewProviders) {
-  const title = reviewProviders.length ? 'Оцените нас на картах' : 'Оцените нас';
+  const title = reviewProviders.length ? guestText('Оцените нас на картах') : guestText('Оцените нас');
   return `<button type="button" class="public-button guest-review" data-open-feedback aria-haspopup="dialog">
     <span class="guest-review-mark">${svg('star', 22)}</span>
-    <span class="guest-review-copy"><strong>${title}</strong><span>Пожалуйста, поделитесь впечатлениями. Спасибо, что выбираете нас!</span></span>
+    <span class="guest-review-copy"><strong>${title}</strong><span>${guestText('Пожалуйста, поделитесь впечатлениями. Спасибо, что выбираете нас!')}</span></span>
     <span class="guest-review-stars" aria-hidden="true">${svg('star', 15).repeat(5)}</span>
   </button>`;
 }
@@ -963,31 +1079,31 @@ function guestActions({ site, tips, hasPersonalTips, reviewProviders = [], exter
   const catalog = catalogLabel(site);
   const blocks = {
     offer: guestOffer(site),
-    hours: site.show_hours !== 0 && site.opening_hours && `<dl class="guest-info"><dt>${svg('clock')} Время работы</dt><dd>${html(site.opening_hours)}</dd></dl>`,
+    hours: site.show_hours !== 0 && site.opening_hours && `<dl class="guest-info"><dt>${svg('clock')} ${guestText('Время работы')}</dt><dd>${html(site.opening_hours)}</dd></dl>`,
     wifi: site.show_wifi !== 0 && (site.wifi_name || site.wifi_password) && `<details class="guest-wifi">
       <summary class="public-button"><span>${svg('nfc')}Wi-Fi</span>${svg('chevron')}</summary>
       <div class="guest-wifi-info"><dl class="guest-info">
-        ${site.wifi_name ? `<div><dt>Сеть</dt><dd>${html(site.wifi_name)}</dd></div>` : ''}
-        ${site.wifi_password ? `<div><dt>Пароль</dt><dd><code>${html(site.wifi_password)}</code></dd></div>` : ''}
+        ${site.wifi_name ? `<div><dt>${guestText('Сеть')}</dt><dd>${html(site.wifi_name)}</dd></div>` : ''}
+        ${site.wifi_password ? `<div><dt>${guestText('Пароль')}</dt><dd><code>${html(site.wifi_password)}</code></dd></div>` : ''}
       </dl>
-      ${site.wifi_password ? '<button type="button" class="public-button" data-copy-wifi>Скопировать пароль</button>' : ''}
-      <p>Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.</p></div></details>`,
-    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/catalog${query}" ${externalCatalogRedirect ? 'target="_top"' : ''}><span>${svg(catalog.icon)}${catalog.title}</span>${svg('chevron')}</a>`,
+      ${site.wifi_password ? `<button type="button" class="public-button" data-copy-wifi>${guestText('Скопировать пароль')}</button>` : ''}
+      <p>${guestText('Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.')}</p></div></details>`,
+    menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/catalog${query}" ${externalCatalogRedirect ? 'target="_top"' : ''}><span>${svg(catalog.icon)}${guestText(catalog.title)}</span>${svg('chevron')}</a>`,
     appointment: site.appointment_url && appointmentButton(site.appointment_url),
-    booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}Забронировать столик</span></button>`,
-    address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} Адрес</dt><dd>${html(site.contact_address)}</dd></dl>`,
-    phone: site.contact_phone && `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}Позвонить</span></a>`,
-    directions: site.directions_url && `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}Построить маршрут</span></a>`,
+    booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}${guestText('Забронировать столик')}</span></button>`,
+    address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} ${guestText('Адрес')}</dt><dd>${html(site.contact_address)}</dd></dl>`,
+    phone: site.contact_phone && `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}${guestText('Позвонить')}</span></a>`,
+    directions: site.directions_url && `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}${guestText('Построить маршрут')}</span></a>`,
     feedback: site.show_reviews && guestReview(reviewProviders),
-    website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}Официальный сайт</span></a>`,
-    tips: (hasPersonalTips || tips?.length) && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}${guestFormat(site, 'tips') === 'tile' ? 'Чаевые' : 'Оставить чаевые'}</span></a>`,
+    website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}${guestText('Официальный сайт')}</span></a>`,
+    tips: (hasPersonalTips || tips?.length) && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}${guestFormat(site, 'tips') === 'tile' ? guestText('Чаевые') : guestText('Оставить чаевые')}</span></a>`,
   };
   for (const key of socialBlocks) {
     const [name, icon] = actionInfo[key];
     const href = `${base}/go/${key}${query}`;
     blocks[key] = site[key + '_url'] && (site.guest_social_style === 'buttons'
-      ? `<a class="public-button" href="${href}"><span>${svg(icon)}${name}</span></a>`
-      : `<a class="public-social" href="${href}" aria-label="${name}" title="${name}">${svg(icon, 24)}</a>`);
+      ? `<a class="public-button" href="${href}"><span>${svg(icon)}${guestText(name)}</span></a>`
+      : `<a class="public-social" href="${href}" aria-label="${guestText(name)}" title="${guestText(name)}">${svg(icon, 24)}</a>`);
   }
   let actions = '';
   let tiles = '';
@@ -1012,26 +1128,27 @@ function publicCatalog(model, base, query) {
   const catalog = catalogLabel(site);
   const groups = new Map();
   for (const item of items) {
-    if (!groups.has(item.category)) groups.set(item.category, []);
-    groups.get(item.category).push(item);
+    const key = item.category_key ?? item.category;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
   }
-  const categories = [...groups];
-  const heading = `<header class="public-menu-heading"><a class="public-back" href="${base + query}">${svg('chevron', 16)}На страницу заведения</a>
-    <div><h2>${catalog.title}</h2></div>
+  const categories = [...groups.values()].map((entries) => [entries[0].category, entries]);
+  const heading = `<header class="public-menu-heading"><a class="public-back" href="${base + query}">${svg('chevron', 16)}${guestText('На страницу заведения')}</a>
+    <div><h2>${guestText(catalog.title)}</h2></div>
   </header>`;
-  const navigation = categories.length > 1 ? `<nav class="public-categories" aria-label="Категории">${categories.map(([category], index) =>
+  const navigation = categories.length > 1 ? `<nav class="public-categories" aria-label="${guestText('Категории')}">${categories.map(([category], index) =>
     `<a href="#category-${index + 1}"><span>${html(category)}</span></a>`).join('')}</nav>` : '';
   return `<div class="public-menu-bar">${heading}${navigation}</div>
   ${site.appointment_url ? `<div class="public-appointment">${appointmentButton(site.appointment_url)}</div>` : ''}
   ${catalogLinks.length ? `<div class="public-actions public-catalog-links">${catalogLinks.map((link) =>
-    `<a class="public-button" href="${html(link)}" target="_blank" rel="noopener noreferrer"><span>${svg('link')}Открыть на ${html(new URL(link).hostname)}</span>${svg('external', 16)}</a>`).join('')}</div>` : ''}
+    `<a class="public-button" href="${html(link)}" target="_blank" rel="noopener noreferrer"><span>${svg('link')}${guestText('Открыть на')} ${html(new URL(link).hostname)}</span>${svg('external', 16)}</a>`).join('')}</div>` : ''}
   ${categories.length ? categories.map(([category, entries], index) => `<section class="public-category" id="category-${index + 1}">
     <h3>${html(category)}</h3><ul>${entries.map((item) => `<li><button class="public-item" type="button" data-menu-item="${html(item.id)}" aria-haspopup="dialog">
       ${site.catalog_label === 'services' && item.photo_url ? `<img class="public-item-thumb" src="${html(item.photo_url)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : ''}
       <span class="public-item-copy"><strong>${html(item.name)}</strong>${item.description ? `<span class="public-item-summary">${html(item.description)}</span>` : ''}</span>
       <span class="public-item-price">${money(item.price, site.currency)}</span>
     </button></li>`).join('')}</ul>
-  </section>`).join('') : catalogLinks.length ? '' : `<p class="public-catalog-empty">${catalog.empty}</p>`}`;
+  </section>`).join('') : catalogLinks.length ? '' : `<p class="public-catalog-empty">${guestText(catalog.empty)}</p>`}`;
 }
 
 function setupCatalogNavigation() {
@@ -1093,6 +1210,22 @@ function setupCatalogNavigation() {
   scheduleUpdate();
 }
 
+function languageSwitcher(model, path) {
+  if (!model.chineseEnabled) return '';
+  const params = new URLSearchParams(model.query);
+  params.delete('lang');
+  if (model.receipt?.cancelled) params.set('cancelled', '1');
+  const href = () => html(path + (params.size ? '?' + params : ''));
+  const russian = href();
+  params.set('lang', 'zh');
+  const chinese = href();
+  const isChinese = model.language === 'zh';
+  return `<nav class="guest-language" aria-label="${isChinese ? '语言' : 'Язык'}">
+    <a lang="ru" hreflang="ru" href="${russian}" ${isChinese ? '' : 'aria-current="page"'}>Русский</a>
+    <a lang="zh-Hans" hreflang="zh-Hans" href="${chinese}" ${isChinese ? 'aria-current="page"' : ''}>简体中文</a>
+  </nav>`;
+}
+
 function landing(model) {
   const site = model.site;
   const base = '/' + site.slug;
@@ -1101,10 +1234,11 @@ function landing(model) {
   const query = html(model.query);
   document.body.classList.add('landing-body', 'landing-' + site.theme);
   app.innerHTML = `<main class="landing${isCatalog ? ' landing-menu' : ''}">
-    ${model.draftPreview ? '<p class="public-draft-banner">Предпросмотр черновика</p>' : ''}
+    ${model.draftPreview ? `<p class="public-draft-banner">${guestText('Предпросмотр черновика')}</p>` : ''}
     <section class="public-hero${cover ? ' with-cover' : ''}">${cover ? `<img class="public-cover" src="${html(cover)}" alt="" fetchpriority="high">` : ''}
       <div class="public-hero-inner">${siteIcon(site, !isCatalog)}<div class="public-identity"><p class="public-type">${html(site.type)}</p><h1>${html(site.name)}</h1>${!isCatalog && site.description ? `<p class="public-description">${html(site.description)}</p>` : ''}</div></div>
     </section>
+    ${languageSwitcher(model, base + (isCatalog ? '/catalog' : ''))}
     <div class="public-content">
       ${isCatalog ? publicCatalog(model, base, query) : guestActions(model, base, query)}
     </div>
@@ -1116,8 +1250,8 @@ function landing(model) {
   app.querySelector('[data-open-feedback]')?.addEventListener('click', () => feedbackDialog(model));
   app.querySelector('[data-open-booking]')?.addEventListener('click', () => bookingDialog(model));
   app.querySelector('[data-copy-wifi]')?.addEventListener('click', async () => {
-    try { await copy(site.wifi_password); toast('Пароль скопирован'); }
-    catch (error) { toast(error.message, 'close'); }
+    try { await copy(site.wifi_password); toast(guestText('Пароль скопирован')); }
+    catch (error) { toast(page.language === 'zh' ? '无法复制密码，请手动复制。' : error.message, 'close'); }
   });
   if (isCatalog) {
     setupCatalogNavigation();
@@ -1142,23 +1276,23 @@ function bookingDialog({ site, query, bookingTelegramAvailable }) {
   const today = new Intl.DateTimeFormat('en-CA', {
     year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Europe/Minsk',
   }).format(new Date());
-  showModal('Забронировать столик', `<form id="guestBookingForm" class="form-stack" method="post">
-    <p>Дата и время визита по Минску</p>
+  showModal(guestText('Забронировать столик'), `<form id="guestBookingForm" class="form-stack" method="post">
+    <p>${guestText('Дата и время визита по Минску')}</p>
     <div class="form-grid">
-      <label>Дата<input name="visit_date" type="date" min="${today}" required></label>
-      <label>Время<input name="visit_time" type="time" required></label>
+      <label>${guestText('Дата')}<input name="visit_date" type="date" min="${today}" required></label>
+      <label>${guestText('Время')}<input name="visit_time" type="time" required></label>
     </div>
-    <label>Количество гостей<input name="party_size" type="number" inputmode="numeric" min="1" max="99" value="2" required></label>
-    <label>Имя<input name="guest_name" maxlength="80" autocomplete="given-name" required></label>
-    <label>Телефон<input name="phone" type="tel" maxlength="32" autocomplete="tel" required></label>
-    <label>Комментарий (по желанию)<textarea name="comment" rows="2" maxlength="500"></textarea></label>
-    <small>${preview ? 'Предпросмотр формы' : 'Заведение получит ваши контакты для подтверждения.'}</small>
+    <label>${guestText('Количество гостей')}<input name="party_size" type="number" inputmode="numeric" min="1" max="99" value="2" required></label>
+    <label>${guestText('Имя')}<input name="guest_name" maxlength="80" autocomplete="given-name" required></label>
+    <label>${guestText('Телефон')}<input name="phone" type="tel" maxlength="32" autocomplete="tel" required></label>
+    <label>${guestText('Комментарий (по желанию)')}<textarea name="comment" rows="2" maxlength="500"></textarea></label>
+    <small>${preview ? guestText('Предпросмотр формы') : guestText('Заведение получит ваши контакты для подтверждения.')}</small>
     <p class="form-error" role="alert"></p>
-    <button class="public-button main-action" type="submit" ${preview ? 'disabled' : ''}>Отправить заявку</button>
-  </form><p role="status" data-booking-result tabindex="-1" hidden>Заявка отправлена. Дождитесь подтверждения заведения.</p>
+    <button class="public-button main-action" type="submit" ${preview ? 'disabled' : ''}>${guestText('Отправить заявку')}</button>
+  </form><p role="status" data-booking-result tabindex="-1" hidden>${guestText('Заявка отправлена. Дождитесь подтверждения заведения.')}</p>
   ${bookingTelegramAvailable ? `<div class="booking-telegram" data-booking-telegram hidden>
-    <a class="public-button" target="_blank" rel="noopener noreferrer"><span>${svg('telegram')}Получать статус заявки в Telegram</span></a>
-    <p>Откройте бота и нажмите «Запустить».</p>
+    <a class="public-button" target="_blank" rel="noopener noreferrer"><span>${svg('telegram')}${guestText('Получать статус заявки в Telegram')}</span></a>
+    <p>${guestText('Откройте бота и нажмите «Запустить».')}</p>
   </div>` : ''}`, 'booking-dialog');
   const form = modal.querySelector('#guestBookingForm');
   const submit = form.querySelector('button[type="submit"]');
@@ -1188,7 +1322,7 @@ function bookingDialog({ site, query, bookingTelegramAvailable }) {
       }
       result.focus();
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = page.language === 'zh' ? guestText('Не удалось отправить. Проверьте данные и попробуйте ещё раз.') : failure.message;
     } finally {
       submit.disabled = false;
     }
@@ -1197,22 +1331,22 @@ function bookingDialog({ site, query, bookingTelegramAvailable }) {
 
 function feedbackDialog({ site, query, reviewProviders }) {
   const preview = new URLSearchParams(query).has('preview');
-  showModal('Оцените нас', `<form id="guestFeedbackForm" class="form-stack" method="post">
-    <fieldset class="feedback-stars"><legend class="sr-only">Оценка от 1 до 5</legend>
-      ${[1, 2, 3, 4, 5].map((rating) => `<label><input class="sr-only" name="rating" type="radio" value="${rating}" aria-label="${rating} из 5"><span>${svg('star', 26)}</span></label>`).join('')}
+  showModal(guestText('Оцените нас'), `<form id="guestFeedbackForm" class="form-stack" method="post">
+    <fieldset class="feedback-stars"><legend class="sr-only">${guestText('Оценка от 1 до 5')}</legend>
+      ${[1, 2, 3, 4, 5].map((rating) => `<label><input class="sr-only" name="rating" type="radio" value="${rating}" aria-label="${page.language === 'zh' ? rating + ' / 5 分' : rating + ' из 5'}"><span>${svg('star', 26)}</span></label>`).join('')}
     </fieldset>
-    <p class="feedback-thanks" hidden>Спасибо за оценку</p>
+    <p class="feedback-thanks" hidden>${guestText('Спасибо за оценку')}</p>
     <div class="feedback-extra form-stack" hidden>
-      <label>Что вам не понравилось?<textarea name="comment" rows="5" maxlength="2000" placeholder="Расскажите, что можно улучшить"></textarea></label>
+      <label>${guestText('Что вам не понравилось?')}<textarea name="comment" rows="5" maxlength="2000" placeholder="${guestText('Расскажите, что можно улучшить')}"></textarea></label>
       <div class="form-grid">
-        <label>Имя (по желанию)<input name="guest_name" maxlength="80" autocomplete="given-name"></label>
-        <label>Место или филиал (по желанию)<input name="guest_place" maxlength="100"></label>
+        <label>${guestText('Имя (по желанию)')}<input name="guest_name" maxlength="80" autocomplete="given-name"></label>
+        <label>${guestText('Место или филиал (по желанию)')}<input name="guest_place" maxlength="100"></label>
       </div>
-      <small>${preview ? 'Предпросмотр формы' : 'Отзыв и указанные данные увидит администратор заведения.'}</small>
-      <button class="public-button main-action" type="submit" ${preview ? 'disabled' : ''}>Отправить заведению</button>
+      <small>${preview ? guestText('Предпросмотр формы') : guestText('Отзыв и указанные данные увидит администратор заведения.')}</small>
+      <button class="public-button main-action" type="submit" ${preview ? 'disabled' : ''}>${guestText('Отправить заведению')}</button>
     </div>
     <div class="public-actions feedback-links" hidden>
-      ${reviewProviders.map((key) => `<a class="public-button" href="/${site.slug}/go/${key}${html(query)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}${reviewLabels[key]}</span></a>`).join('')}
+      ${reviewProviders.map((key) => `<a class="public-button" href="/${site.slug}/go/${key}${html(query)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}${guestText(reviewLabels[key])}</span></a>`).join('')}
     </div>
     <p class="form-error" role="alert"></p>
   </form>`, 'feedback-dialog');
@@ -1245,10 +1379,10 @@ function feedbackDialog({ site, query, reviewProviders }) {
       await api('/api/feedback/' + site.slug + (query ?? ''), { method: 'POST', body: { ...data, id, rating: Number(data.rating) } });
       form.querySelector('.feedback-stars').hidden = true;
       extra.hidden = true;
-      thanks.textContent = 'Отзыв отправлен заведению';
+      thanks.textContent = guestText('Отзыв отправлен заведению');
       thanks.hidden = false;
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = page.language === 'zh' ? guestText('Не удалось отправить. Проверьте данные и попробуйте ещё раз.') : failure.message;
     } finally {
       submit.disabled = false;
     }
@@ -1259,49 +1393,50 @@ function tipsLanding(model) {
   const { site, view } = model;
   const home = '/' + site.slug + (model.query || '');
   const locationFor = (section) => '/' + site.slug + '/tips' + section + (model.query || '');
-  const recipient = (method) => `<span class="tip-recipient">Получатель · ${html(method.recipient)}</span>`;
-  let title = 'Оставить чаевые';
+  const recipient = (method) => `<span class="tip-recipient">${guestText('Получатель')} · ${html(method.recipient)}</span>`;
+  let title = guestText('Оставить чаевые');
   let content;
   if (view === 'tip-options') {
     const { methods, recipients = [] } = model;
-    if (recipients.length) title = 'Кому оставить чаевые?';
+    if (recipients.length) title = guestText('Кому оставить чаевые?');
     const people = recipients.length ? `<div class="tip-choices">${recipients.map(({ id, name }) =>
       `<a class="public-button tip-choice" href="${html(staffTipPath(site.slug, id) + (model.query || ''))}" target="_top">
       <span><strong>${html(name)}</strong></span>${svg('chevron', 16)}</a>`).join('')}</div>` : '';
-    const other = methods.length ? `<div class="tip-choices">${recipients.length ? '<h2 class="tip-group-heading">Другие способы</h2>' : ''}
+    const other = methods.length ? `<div class="tip-choices">${recipients.length ? `<h2 class="tip-group-heading">${guestText('Другие способы')}</h2>` : ''}
       ${methods.map((method) => `<a class="public-button tip-choice" href="${html(locationFor('/' + method.id))}" target="_top">
-      <span><strong>${html(method.label)}</strong>${recipient(method)}</span>${method.test ? '<small>Тест</small>' : ''}</a>`).join('')}</div>` : '';
+      <span><strong>${html(guestText(method.label))}</strong>${recipient(method)}</span>${method.test ?  `<small>${guestText('Тест')}</small>` : ''}</a>`).join('')}</div>` : '';
     content = people + other;
   } else if (view === 'tip-amount') {
     content = `<p class="tip-provider">bePaid · ${recipient(model.chosen)}</p>
-    ${model.chosen.test ? '<p class="tip-note">Тестовый режим оплаты</p>' : ''}
+    ${model.chosen.test ? `<p class="tip-note">${guestText('Тестовый режим оплаты')}</p>` : ''}
     <form id="tipAmountForm" class="tip-amount-form" method="post" target="_top" action="${html(locationFor('/bepaid'))}">
       <input type="hidden" name="intent" value="${html(model.intent)}">
-      <div class="tip-presets" aria-label="Быстрый выбор суммы">${[2, 5, 10, 15].map((amount) => `<button type="button" data-amount="${amount}">${amount} BYN</button>`).join('')}</div>
-      <label>Сумма в BYN<input name="amount" inputmode="decimal" required maxlength="6" pattern="[0-9]{1,3}([.,][0-9]{1,2})?" placeholder="5,00"></label>
-      <p class="tip-note">От 1 до 300 BYN. Оплата откроется на странице bePaid.</p>
-      <button class="public-button main-action" type="submit" ${model.intent ? '' : 'disabled'}>К оплате</button>
-      ${model.intent ? '' : '<p class="tip-note">Предпросмотр формы</p>'}
+      <div class="tip-presets" aria-label="${guestText('Быстрый выбор суммы')}">${[2, 5, 10, 15].map((amount) => `<button type="button" data-amount="${amount}">${amount} BYN</button>`).join('')}</div>
+      <label>${guestText('Сумма в BYN')}<input name="amount" inputmode="decimal" required maxlength="6" pattern="[0-9]{1,3}([.,][0-9]{1,2})?" placeholder="5,00"></label>
+      <p class="tip-note">${guestText('От 1 до 300 BYN. Оплата откроется на странице bePaid.')}</p>
+      <button class="public-button main-action" type="submit" ${model.intent ? '' : 'disabled'}>${guestText('К оплате')}</button>
+      ${model.intent ? '' : `<p class="tip-note">${guestText('Предпросмотр формы')}</p>`}
     </form>`;
   } else if (view === 'tip-result') {
     const receipt = model.receipt;
-    title = receipt.paid ? (receipt.test ? 'Тестовый платёж подтверждён' : 'Спасибо за чаевые') :
-      receipt.cancelled ? 'Оплата не завершена' : 'Проверяем оплату';
+    title = receipt.paid ? (receipt.test ? guestText('Тестовый платёж подтверждён') : guestText('Спасибо за чаевые')) :
+      receipt.cancelled ? guestText('Оплата не завершена') : guestText('Проверяем оплату');
     content = `<p class="tip-receipt">${money(receipt.amount, 'BYN')} · ${html(receipt.recipient)}</p>
       ${receipt.paid ? '' : receipt.cancelled
-        ? `<a class="public-button" href="${html(locationFor(''))}">Вернуться к способам оплаты</a>`
-        : `<p class="tip-note">Статус появится после подтверждения bePaid.</p><a class="public-button" href="${html(location.pathname)}">Обновить статус</a>`}`;
+        ? `<a class="public-button" href="${html(locationFor(''))}">${guestText('Вернуться к способам оплаты')}</a>`
+        : `<p class="tip-note">${guestText('Статус появится после подтверждения bePaid.')}</p><a class="public-button" href="${html(location.pathname + (model.query || ''))}">${guestText('Обновить статус')}</a>`}`;
   } else if (view === 'tip-preview') {
-    title = 'Предпросмотр чаевых';
-    content = `<p class="tip-provider">${html(model.chosen.label)}</p><p>${recipient(model.chosen)}</p>`;
+    title = guestText('Предпросмотр чаевых');
+    content = `<p class="tip-provider">${html(guestText(model.chosen.label))}</p><p>${recipient(model.chosen)}</p>`;
   } else {
-    title = 'Оплата не открылась';
-    content = `<p class="tip-note">${html(model.error)}</p><a class="public-button" href="${html(locationFor('/bepaid'))}">Открыть новую форму</a>`;
+    title = guestText('Оплата не открылась');
+    content = `<p class="tip-note">${html(page.language === 'zh' ? '请核对金额后重试。' : model.error)}</p><a class="public-button" href="${html(locationFor('/bepaid'))}">${guestText('Открыть новую форму')}</a>`;
   }
   document.body.classList.add('landing-body', 'landing-' + site.theme);
   app.innerHTML = `<main class="tip-page"><section class="tip-page-card">${siteIcon(site)}
     <p class="tip-venue">${html(site.name)}</p><h1>${title}</h1>${content}
-    <a class="tip-home" href="${html(home)}">На страницу заведения</a></section></main>`;
+    ${model.chineseEnabled ? languageSwitcher(model, location.pathname) : ''}
+    <a class="tip-home" href="${html(home)}">${guestText('На страницу заведения')}</a></section></main>`;
   const form = document.querySelector('#tipAmountForm');
   if (form) {
     form.addEventListener('click', (event) => {
@@ -1439,7 +1574,7 @@ function showModal(title, content, className = '') {
   clearPhotoPreviews(modal);
   modal.className = className;
   modal.innerHTML = `<div class="modal-view"><div class="modal-header"><h2 id="modalTitle">${html(title)}</h2>
-    <button class="icon-button" data-action="close-dialog" aria-label="Закрыть">${svg('close')}</button></div>${content}</div>`;
+    <button class="icon-button" data-action="close-dialog" aria-label="${guestText('Закрыть')}">${svg('close')}</button></div>${content}</div>`;
   modal.setAttribute('aria-labelledby', 'modalTitle');
   if (!modal.open) modal.showModal();
 }
@@ -2281,7 +2416,7 @@ async function onSubmit(event) {
     return;
   }
   const staffForm = ['tipStaffForm', 'tipStaffRemoveForm'].includes(form.id);
-  if (!staffForm && !['siteForm', 'itemForm', 'adminForm', 'removeForm', 'tipsForm', 'menuLinkForm', 'menuImportForm', 'themeForm', 'guestLayoutForm', 'offerSettingsForm', 'reviewSettingsForm', 'bookingSettingsForm', 'telegramSettingsForm'].includes(form.id)) return;
+  if (!staffForm && !['siteForm', 'itemForm', 'adminForm', 'removeForm', 'tipsForm', 'menuLinkForm', 'menuImportForm', 'themeForm', 'guestLayoutForm', 'offerSettingsForm', 'reviewSettingsForm', 'bookingSettingsForm', 'telegramSettingsForm', 'languagesForm'].includes(form.id)) return;
   event.preventDefault();
   const submit = form.querySelector('button[type="submit"], button:not([type])');
   const error = form.querySelector('.form-error');
@@ -2303,6 +2438,19 @@ async function onSubmit(event) {
       replaceTipStaff(slug, staff);
       toast(remove ? 'Сотрудник удалён' : 'Личные чаевые сохранены');
       return;
+    }
+    if (form.id === 'languagesForm') {
+      const pairs = (selector, key) => Object.fromEntries([...form.querySelectorAll(selector)]
+        .filter((input) => input.value.trim()).map((input) => [input.dataset[key], input.value]));
+      const items = Object.create(null);
+      for (const input of form.querySelectorAll('[data-language-item]')) {
+        if (input.value.trim()) (items[input.dataset.languageItem] ??= {})[input.dataset.languageField] = input.value;
+      }
+      await api(base + '/languages', { method: 'PUT', version: form.dataset.version, body: {
+        enabled: form.elements.enabled.checked, site: pairs('[data-language-site]', 'languageSite'),
+        categories: pairs('[data-language-category]', 'languageCategory'), items,
+      } });
+      toast('Языки мини-сайта сохранены');
     }
     if (form.id === 'guestLayoutForm') {
       data.guest_order = [...form.querySelectorAll('[data-guest-block]')].map((row) => row.dataset.guestBlock);

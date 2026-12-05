@@ -1,0 +1,3 @@
+ALTER TABLE sites ADD COLUMN chinese_enabled INTEGER NOT NULL DEFAULT 0 CHECK (chinese_enabled IN (0, 1));
+ALTER TABLE sites ADD COLUMN chinese_content TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE sites ADD COLUMN languages_version INTEGER NOT NULL DEFAULT 1;
