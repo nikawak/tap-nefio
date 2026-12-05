@@ -17,6 +17,7 @@ seedDemo(db);
 
 const env = {
   DB: databaseBinding(db), BUCKET: photoBucket(memoryOnly ? null : fileURLToPath(photosFolder)),
+  YANDEX_TRANSLATE_API_KEY: process.env.YANDEX_TRANSLATE_API_KEY,
   DEMO_MODE: true, TIP_ENCRYPTION_KEY: process.env.TIP_ENCRYPTION_KEY, BOOKINGS_ENABLED: process.env.BOOKINGS_ENABLED,
   DOCUMENT_ENCRYPTION_KEY: documentKey(memoryOnly ? null : new URL('demo-documents.key', folder), process.env.DOCUMENT_ENCRYPTION_KEY),
   DOCUMENT_PDF: await makeDocumentPdf(process.env.DOCUMENT_SOFFICE),
