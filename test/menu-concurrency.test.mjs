@@ -486,11 +486,12 @@ test('the picker features five of 25 themes and venue administrators can only ch
   const { menu, request } = fixture(t);
   const code = read('public/app.js').replace(/\bstart\(\);\s*$/, '');
   const elements = { '#app': {}, '#modal': { addEventListener() {} }, '#page-data': { textContent: '{}' } };
-  const { markup, values } = runInNewContext(code + '\n({ markup: themePicker("coffee"), values: Object.keys(themes) });', {
+  const { markup, values } = runInNewContext(code + '\n({ markup: themePicker({ theme: "coffee" }), values: Object.keys(themes) });', {
     document: { querySelector: (selector) => elements[selector] },
   });
   assert.deepEqual(Array.from(markup.matchAll(/name="theme" value="([a-z]+)"/g), (match) => match[1]),
-    ['light', 'dark', 'coffee', 'slate', 'garden']);
+    ['light', 'dark', 'coffee', 'slate', 'garden', 'custom']);
+  assert.match(markup, /Своя тема/);
   assert.equal(values.length, 25);
   assert.match(markup, /Показать ещё/);
   const change = (theme, previous_theme, path = sitePath) => request(path + '/theme', {
@@ -517,8 +518,12 @@ test('catalogue preview and back preserve the theme until Apply is pressed', () 
   const events = {};
   const grid = { innerHTML: 'preserved' };
   const form = { elements: { name: { value: 'Кофейня' } } };
-  const picker = { closest: () => form, querySelector: (selector) =>
-    selector === '[data-theme-choices]' ? grid : { value: 'coffee' } };
+  const preview = { style: {} };
+  const editor = { querySelector: () => preview };
+  const nodes = { '[data-theme-choices]': grid, '[data-custom-theme]': editor,
+    '.theme-sample.landing-custom': { style: {} } };
+  const picker = { closest: () => form, querySelectorAll: () => [], querySelector: (selector) =>
+    nodes[selector] ?? { value: 'coffee', checked: false } };
   const opener = { closest: () => picker, focus() {} };
   const dialog = {
     addEventListener(type, handler) { events[type] = handler; },
