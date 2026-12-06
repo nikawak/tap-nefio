@@ -927,3 +927,33 @@ html:has(.public-menu-bar) { scroll-padding-block-start: calc(var(--public-menu-
 .language-group summary { cursor: pointer; overflow-wrap: anywhere; }
 .language-group[open] summary { margin-bottom: 12px; }
 #languagesForm label small { overflow-wrap: anywhere; }
+
+.custom-theme-editor { min-width: 0; margin-top: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.custom-theme-editor input[type="color"] { width: 100%; height: 44px; padding: 4px; cursor: pointer; }
+.custom-theme-preview { margin-top: 16px; }
+.landing-custom {
+  --venue-bg: var(--custom-background);
+  --venue-white: var(--custom-background);
+  --venue-hero: var(--custom-background);
+  --venue-hero-ink: var(--custom-ink);
+  --venue-dark: var(--custom-ink);
+  --venue-muted: var(--custom-ink);
+  --venue-accent: var(--custom-button);
+  --venue-on-accent: var(--custom-button-ink);
+  --venue-pattern: none;
+  background: var(--custom-background);
+}
+.landing-custom .public-hero .public-type,
+.landing-custom .public-hero .site-icon,
+.landing-custom .public-social,
+.landing-custom .public-button:not(.main-action) > span > svg { color: var(--venue-dark); }
+.landing-custom .guest-tiles .public-button > span:first-child > svg:first-child { color: var(--venue-on-accent); }
+.landing-custom .guest-tiles > .public-button.main-action,
+.landing-custom .guest-tiles .public-button.main-action:not(:disabled):active {
+  background: var(--venue-accent); color: var(--venue-on-accent);
+}
+@media (hover: hover) {
+  .landing-custom .guest-tiles .public-button.main-action:hover:not(:disabled, :active) {
+    background: var(--venue-accent);
+  }
+}

@@ -627,16 +627,39 @@ function guestContactFields(data) {
     directions_url: directionsUrl, appointment_url: appointmentUrl };
 }
 
+const themeColorFields = ['theme_background', 'theme_button'];
+const savedColors = (site) => Object.fromEntries(themeColorFields.map((key) => [key, site[key]]));
+const publicThemeColors = (site) => site.theme === 'custom' ? savedColors(site) : {};
+
+function themeFields(data, site) {
+  const theme = field(data, 'theme', 20, true);
+  if (!themes.includes(theme) && theme !== 'custom') fail(400, 'Выберите тему из списка.');
+  const colors = themeColorFields.map((key) => {
+    if (theme !== 'custom' || (data[key] === undefined && site?.theme === 'custom')) return site?.[key] ?? null;
+    const value = field(data, key, 7, true);
+    if (!/^#[0-9a-f]{6}$/i.test(value)) fail(400, 'Укажите цвет в формате #RRGGBB.');
+    return value.toLowerCase();
+  });
+  return { theme, theme_background: colors[0], theme_button: colors[1] };
+}
+
+function previousThemeVersion(data, site) {
+  if (data.previous_theme_version === undefined) return site.theme_version;
+  const version = Number(field(data, 'previous_theme_version', 16, true));
+  if (!Number.isSafeInteger(version) || version < 1) fail(400, 'Обновите страницу перед сохранением темы.');
+  return version;
+}
+
 function siteFields(data, site) {
   const name = field(data, 'name', 80, true);
   const type = field(data, 'type', 50, true);
   const description = field(data, 'description', 260);
-  const theme = field(data, 'theme', 20, true);
+  const appearance = themeFields(data, site);
   const currency = field(data, 'currency', 3, true);
   const status = field(data, 'status', 8, true);
-  if (!themes.includes(theme) || !currencies.includes(currency) || !['draft', 'live'].includes(status)) fail(400, 'Проверьте настройки страницы.');
+  if (!currencies.includes(currency) || !['draft', 'live'].includes(status)) fail(400, 'Проверьте настройки страницы.');
   return {
-    name, type, description, theme, logo_url: address(data, 'logo_url', true), cover_url: address(data, 'cover_url', true),
+    name, type, description, ...appearance, logo_url: address(data, 'logo_url', true), cover_url: address(data, 'cover_url', true),
     currency, status, ...siteLinks(data, site), ...guestInfoFields(data), ...guestContactFields(data),
   };
 }
@@ -733,7 +756,7 @@ function publicSiteFields(site, preview, includeBookings, catalog) {
   const { slug, name, type, theme, logo_url, cover_url, currency, catalog_label, logo_photo_url, cover_photo_url,
     guest_order, guest_block_styles, hidden_links } = siteWithPhotos(site, preview, includeBookings);
   const image = (value) => (value.startsWith('/assets/') && !value.includes('\\') ? value : webLink(value)?.href) || '';
-  const publicSite = { slug, name, type, theme, currency, catalog_label, logo_photo_url, cover_photo_url,
+  const publicSite = { slug, name, type, theme, ...publicThemeColors(site), currency, catalog_label, logo_photo_url, cover_photo_url,
     logo_url: image(logo_url), cover_url: image(cover_url), appointment_url: appointmentDestination(site.appointment_url) };
   if (catalog) return publicSite;
 
@@ -797,23 +820,24 @@ async function saveSite(request, env, site) {
       }
     }
     if (site) {
-      const result = await q(db, `UPDATE sites SET name=?, type=?, description=?, theme=?, logo_url=?, cover_url=?, currency=?, status=?,
+      const result = await q(db, `UPDATE sites SET name=?, type=?, description=?, theme=?, theme_background=?, theme_button=?,
+        theme_version=theme_version+1, logo_url=?, cover_url=?, currency=?, status=?,
         maps_url=COALESCE(?, maps_url), telegram_url=?, instagram_url=?, vk_url=?, website_url=COALESCE(?, website_url),
         show_website=COALESCE(?, show_website), hidden_links=COALESCE(?, hidden_links), show_maps=COALESCE(?, show_maps),
         opening_hours=COALESCE(?, opening_hours), wifi_name=COALESCE(?, wifi_name), wifi_password=COALESCE(?, wifi_password),
         show_hours=COALESCE(?, show_hours), show_wifi=COALESCE(?, show_wifi), contact_address=COALESCE(?, contact_address),
         contact_phone=COALESCE(?, contact_phone), directions_url=COALESCE(?, directions_url), appointment_url=COALESCE(?, appointment_url),
         logo_key=?, cover_key=?
-        WHERE id=? AND logo_key IS ? AND cover_key IS ? AND theme=COALESCE(?, theme)`,
+        WHERE id=? AND logo_key IS ? AND cover_key IS ? AND theme=COALESCE(?, theme) AND theme_version=?`,
         ...Object.values(fields), keys.logo, keys.cover, site.id, site.logo_key, site.cover_key,
-        data.previous_theme === undefined ? null : field(data, 'previous_theme', 20)).run();
+        data.previous_theme === undefined ? null : field(data, 'previous_theme', 20), previousThemeVersion(data, site)).run();
       if (!result.meta.changes) fail(409, 'Оформление уже изменилось. Обновите страницу и повторите действие.');
     } else {
-      await q(db, `INSERT INTO sites (id, slug, name, type, description, theme, logo_url, cover_url, currency, status,
+      await q(db, `INSERT INTO sites (id, slug, name, type, description, theme, theme_background, theme_button, logo_url, cover_url, currency, status,
         maps_url, telegram_url, instagram_url, vk_url, website_url, show_website, hidden_links, show_maps,
         opening_hours, wifi_name, wifi_password, show_hours, show_wifi,
         contact_address, contact_phone, directions_url, appointment_url, nfc_key, created_at, logo_key, cover_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ''), ?, ?, ?, COALESCE(?, ''), COALESCE(?, 0), COALESCE(?, '[]'), COALESCE(?, 0),
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ''), ?, ?, ?, COALESCE(?, ''), COALESCE(?, 0), COALESCE(?, '[]'), COALESCE(?, 0),
           COALESCE(?, ''), COALESCE(?, ''), COALESCE(?, ''), ?, ?,
           COALESCE(?, ''), COALESCE(?, ''), COALESCE(?, ''), COALESCE(?, ''), ?, ?, ?, ?)`,
         newId(), slug, ...Object.values(fields), newId(), new Date().toISOString(), keys.logo, keys.cover).run();
@@ -1809,10 +1833,11 @@ async function api(request, url, env) {
   }
   if (section === 'theme' && !key && method === 'PUT') {
     const data = await body(request);
-    const theme = field(data, 'theme', 20, true);
+    const appearance = themeFields(data, site);
     const previousTheme = field(data, 'previous_theme', 20, true);
-    if (!themes.includes(theme)) fail(400, 'Выберите тему из списка.');
-    if (!await q(db, 'UPDATE sites SET theme=? WHERE id=? AND theme=? RETURNING id', theme, site.id, previousTheme).first()) {
+    if (!await q(db, `UPDATE sites SET theme=?, theme_background=?, theme_button=?, theme_version=theme_version+1
+      WHERE id=? AND theme=? AND theme_version=? RETURNING id`,
+      ...Object.values(appearance), site.id, previousTheme, previousThemeVersion(data, site)).first()) {
       fail(409, 'Тема уже изменилась. Обновите страницу и повторите действие.');
     }
     return json({ ok: true });
@@ -2033,7 +2058,7 @@ async function bePaidNotification(request, env, id) {
 async function tipsPage(request, url, env, assets, site, parts, preview, source, query, ctx, language, translation) {
   const [, section, entryId] = parts;
   const { name, slug, theme, logo_url, logo_photo_url, type } = siteWithPhotos(site, preview);
-  const publicSite = { name, slug, theme, logo_url, logo_photo_url, type };
+  const publicSite = { name, slug, theme, ...publicThemeColors(site), logo_url, logo_photo_url, type };
   const data = { site: translation ? translateSite(publicSite, translation) : publicSite, query,
     ...(enabledLanguages(site).length > 1 && { chineseEnabled: !!site.chinese_enabled, guestLanguages: enabledLanguages(site), language }), draftPreview: site.status === 'draft' && preview };
   const show = (view) => shell(assets, { ...data, ...view }, 200, {}, preview);

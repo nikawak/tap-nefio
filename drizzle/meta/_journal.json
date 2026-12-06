@@ -33,6 +33,7 @@
     { "idx": 28, "version": "6", "when": 1795219228000, "tag": "0028_deleted_deals", "breakpoints": true },
     { "idx": 29, "version": "6", "when": 1795219229000, "tag": "0029_nefio_demo_brand", "breakpoints": true },
     { "idx": 30, "version": "6", "when": 1795219230000, "tag": "0030_site_languages", "breakpoints": true },
-    { "idx": 31, "version": "6", "when": 1795219231000, "tag": "0031_english_language", "breakpoints": true }
+    { "idx": 31, "version": "6", "when": 1795219231000, "tag": "0031_english_language", "breakpoints": true },
+    { "idx": 32, "version": "6", "when": 1795219232000, "tag": "0032_custom_theme", "breakpoints": true }
   ]
 }

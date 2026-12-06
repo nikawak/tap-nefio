@@ -527,26 +527,80 @@ function sitesContent(data) {
   <div id="searchResults">${siteCards(data.sites)}</div>`;
 }
 
-function themeSwatch(key) {
-  return `<span class="theme-sample landing-body landing-${key}" aria-hidden="true">
-    <span class="theme-sample-hero"></span><span class="theme-sample-button"></span>
-  </span><span class="theme-title">${themes[key]}</span>`;
+const customThemeLabel = 'Своя тема';
+const themeColor = (value, fallback) => /^#[0-9a-f]{6}$/i.test(value ?? '') ? value : fallback;
+const themeBackground = (site) => themeColor(site.theme_background, '#f7ede2');
+const themeButton = (site) => themeColor(site.theme_button, '#794826');
+
+function themeInk(color) {
+  const values = color.slice(1).match(/.{2}/g).map((hex) => {
+    const channel = parseInt(hex, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+  return luminance > 0.179 ? '#000000' : '#ffffff';
 }
 
-function themeChoices(selected) {
-  const keys = featuredThemes.includes(selected) ? featuredThemes : [...featuredThemes.slice(0, -1), selected];
-  return keys.map((key) => `<label class="theme-choice">
+function customThemeStyle(site) {
+  const background = themeBackground(site);
+  const button = themeButton(site);
+  return `--custom-background:${background};--custom-button:${button};--custom-ink:${themeInk(background)};--custom-button-ink:${themeInk(button)}`;
+}
+
+function applyLandingTheme(site) {
+  document.body.classList.add('landing-body', 'landing-' + site.theme);
+  if (site.theme === 'custom') {
+    for (const prop of customThemeStyle(site).split(';')) {
+      const [name, value] = prop.split(':');
+      document.body.style.setProperty(name, value);
+    }
+  }
+}
+
+function themeSwatch(key, palette = {}) {
+  const style = key === 'custom' ? ` style="${customThemeStyle(palette)}"` : '';
+  return `<span class="theme-sample landing-body landing-${key}"${style} aria-hidden="true">
+    <span class="theme-sample-hero"></span><span class="theme-sample-button"></span>
+  </span><span class="theme-title">${key === 'custom' ? customThemeLabel : themes[key]}</span>`;
+}
+
+function themeChoices(selected, palette) {
+  const keys = selected === 'custom' || featuredThemes.includes(selected) ? featuredThemes : [...featuredThemes.slice(0, -1), selected];
+  return [...keys, 'custom'].map((key) => `<label class="theme-choice">
     <input type="radio" class="sr-only" name="theme" value="${key}" ${selected === key ? 'checked' : ''}>
-    <span class="theme-tile">${themeSwatch(key)}</span>
+    <span class="theme-tile">${themeSwatch(key, palette)}</span>
   </label>`).join('');
 }
 
-function themePicker(theme) {
-  const selected = Object.hasOwn(themes, theme) ? theme : 'coffee';
+function themePicker(site) {
+  const selected = site.theme === 'custom' || Object.hasOwn(themes, site.theme) ? site.theme : 'coffee';
   return `<fieldset class="theme-picker"><legend>Цветовая тема</legend>
-    <div class="theme-grid" data-theme-choices>${themeChoices(selected)}</div>
+    <div class="theme-grid" data-theme-choices>${themeChoices(selected, site)}</div>
     <button class="button secondary theme-more" type="button" data-action="theme-catalogue" aria-haspopup="dialog">Показать ещё</button>
+    <fieldset class="custom-theme-editor" data-custom-theme ${selected === 'custom' ? '' : 'hidden disabled'}>
+      <legend>Цвета своей темы</legend>
+      <div class="form-grid">
+        <label>Цвет фона<input type="color" name="theme_background" value="${themeBackground(site)}"></label>
+        <label>Цвет кнопок<input type="color" name="theme_button" value="${themeButton(site)}"></label>
+      </div>
+      <div class="landing-body landing-custom theme-preview custom-theme-preview" data-custom-preview style="${customThemeStyle(site)}">
+        <div class="public-hero"><div class="public-hero-inner"><h3>${html(site.name || 'Ваше заведение')}</h3></div></div>
+        <div class="theme-preview-actions"><span class="public-button main-action">Пример кнопки</span></div>
+      </div>
+    </fieldset>
   </fieldset>`;
+}
+
+function pickerColors(picker) {
+  return Object.fromEntries([...picker.querySelectorAll('input[type="color"]')].map((input) => [input.name, input.value]));
+}
+
+function updateCustomTheme(picker) {
+  const editor = picker.querySelector('[data-custom-theme]');
+  editor.hidden = editor.disabled = !picker.querySelector('input[value="custom"]').checked;
+  const style = customThemeStyle(pickerColors(picker));
+  editor.querySelector('[data-custom-preview]').style.cssText = style;
+  picker.querySelector('.theme-sample.landing-custom').style.cssText = style;
 }
 
 function openThemeCatalogue(opener) {
@@ -593,7 +647,8 @@ function openThemeCatalogue(opener) {
       render();
       dialog.querySelector('[data-theme-preview="' + previous + '"]').focus();
     } else if (event.target.closest('[data-theme-apply]')) {
-      picker.querySelector('[data-theme-choices]').innerHTML = themeChoices(preview);
+      picker.querySelector('[data-theme-choices]').innerHTML = themeChoices(preview, pickerColors(picker));
+      updateCustomTheme(picker);
       dialog.close();
     } else if (event.target.closest('[data-theme-close]') || event.target === dialog) {
       dialog.close();
@@ -657,8 +712,8 @@ function siteForm(site = {}) {
   <label>Статус<select name="status"><option value="draft">Черновик</option><option value="live" ${site.status === 'live' ? 'selected' : ''}>Опубликован</option></select></label></div>
   </fieldset>
   <fieldset class="form-stack site-contact-fields"><legend>Оформление</legend>
-  ${isNew ? '' : `<input type="hidden" name="previous_theme" value="${value('theme')}">`}
-  ${themePicker(site.theme)}
+  ${isNew ? '' : `<input type="hidden" name="previous_theme" value="${value('theme')}"><input type="hidden" name="previous_theme_version" value="${value('theme_version')}">`}
+  ${themePicker(site)}
   <div class="site-photo-grid">
     ${photoEditor('logo_photo', 'Логотип', site.logo_photo_url, 'logo_url', site.logo_url)}
     ${photoEditor('cover_photo', 'Обложка', site.cover_photo_url, 'cover_url', site.cover_url)}
@@ -1134,7 +1189,7 @@ function detailContent(current, bundle) {
     ${active === 'languages' ? languagesForm(site, languages, items) : ''}
     ${active === 'settings' ? `<section class="panel form-panel"><h2>Настройки страницы</h2>${siteForm(site)}</section>` : ''}
     ${active === 'theme' ? `<section class="panel form-panel"><h2>Оформление страницы</h2><form id="themeForm" class="form-stack">
-      <input type="hidden" name="previous_theme" value="${html(site.theme)}">${themePicker(site.theme)}
+      <input type="hidden" name="previous_theme" value="${html(site.theme)}"><input type="hidden" name="previous_theme_version" value="${html(site.theme_version)}">${themePicker(site)}
       <p class="form-error" role="alert"></p><div class="form-footer"><button type="submit" class="button primary">Сохранить тему</button></div>
     </form></section>` : ''}
     ${active === 'access' ? accessContent(admins) : ''}`;
@@ -1321,7 +1376,7 @@ function landing(model) {
   const isCatalog = model.view === 'catalog';
   const cover = site.cover_photo_url || site.cover_url;
   const query = html(model.query);
-  document.body.classList.add('landing-body', 'landing-' + site.theme);
+  applyLandingTheme(site);
   app.innerHTML = `<main class="landing${isCatalog ? ' landing-menu' : ''}">
     ${model.draftPreview ? `<p class="public-draft-banner">${guestText('Предпросмотр черновика')}</p>` : ''}
     <section class="public-hero${cover ? ' with-cover' : ''}">${cover ? `<img class="public-cover" src="${html(cover)}" alt="" fetchpriority="high">` : ''}
@@ -1521,7 +1576,7 @@ function tipsLanding(model) {
     title = guestText('Оплата не открылась');
     content = `<p class="tip-note">${html(({zh: '请核对金额后重试。', en: 'Check the amount and try again.'}[page.language] || model.error))}</p><a class="public-button" href="${html(locationFor('/bepaid'))}">${guestText('Открыть новую форму')}</a>`;
   }
-  document.body.classList.add('landing-body', 'landing-' + site.theme);
+  applyLandingTheme(site);
   app.innerHTML = `<main class="tip-page"><section class="tip-page-card">${siteIcon(site)}
     <p class="tip-venue">${html(site.name)}</p><h1>${title}</h1>${content}
     ${model.guestLanguages?.length ? languageSwitcher(model, location.pathname) : ''}
@@ -2759,6 +2814,7 @@ async function start() {
       if (input.form?.dataset.docForm) return documentsPanel?.onChange(event);
       if (input.id === 'period') { state.days = Number(input.value); load(); }
       if (input.id === 'siteFilter') { setReportSite(input.value); load(); }
+      if (input.name === 'theme' || input.matches('[data-custom-theme] input[type="color"]')) updateCustomTheme(input.closest('.theme-picker'));
       if (input.matches('[data-site-toggle]')) updateSiteOptionFields(input);
       const editor = input.closest('[data-photo-editor]');
       if (!editor) return;
@@ -2768,6 +2824,7 @@ async function start() {
     });
     document.addEventListener('input', (event) => {
       if (event.target.form?.dataset.docForm) return documentsPanel?.onInput(event);
+      if (event.target.matches('[data-custom-theme] input[type="color"]')) updateCustomTheme(event.target.closest('.theme-picker'));
       if (event.target.id !== 'siteSearch') return;
       const value = event.target.value.trim().toLowerCase();
       const sites = state.data.sites.filter((site) => (site.name + ' ' + site.slug + ' ' + site.type).toLowerCase().includes(value));
