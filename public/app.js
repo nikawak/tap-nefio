@@ -1195,9 +1195,9 @@ function detailContent(current, bundle) {
     ${active === 'access' ? accessContent(admins) : ''}`;
 }
 
-function appointmentButton(url) {
+function appointmentButton(url, label = '') {
   const byPhone = url.startsWith('tel:');
-  return `<a class="public-button main-action" href="${html(url)}"${byPhone ? '' : ' target="_blank" rel="noopener noreferrer"'}><span>${svg(byPhone ? 'phone' : 'calendar')}${guestText('Бронирование')}</span>${byPhone ? '' : svg('external', 16)}</a>`;
+  return `<a class="public-button main-action" href="${html(url)}"${byPhone ? '' : ' target="_blank" rel="noopener noreferrer"'}><span>${svg(byPhone ? 'phone' : 'calendar')}${label ? html(label) : guestText('Бронирование')}</span>${byPhone ? '' : svg('external', 16)}</a>`;
 }
 
 function guestOffer(site) {
@@ -1232,7 +1232,7 @@ function guestActions({ site, tips, hasPersonalTips, reviewProviders = [], exter
       ${site.wifi_password ? `<button type="button" class="public-button" data-copy-wifi>${guestText('Скопировать пароль')}</button>` : ''}
       <p>${guestText('Откройте настройки Wi-Fi на телефоне и выберите гостевую сеть.')}</p></div></details>`,
     menu: site.show_menu && `<a class="public-button public-catalog-link main-action" href="${base}/catalog${query}" ${externalCatalogRedirect ? 'target="_top"' : ''}><span>${svg(catalog.icon)}${guestText(catalog.title)}</span>${svg('chevron')}</a>`,
-    appointment: site.appointment_url && appointmentButton(site.appointment_url),
+    appointment: site.appointment_url && appointmentButton(site.appointment_url, site.appointment_label),
     booking: site.show_booking && `<button type="button" class="public-button" data-open-booking aria-haspopup="dialog"><span>${svg('calendar')}${guestText('Забронировать столик')}</span></button>`,
     address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} ${guestText('Адрес')}</dt><dd>${html(site.contact_address)}</dd></dl>`,
     phone: site.contact_phone && `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}${guestText('Позвонить')}</span></a>`,
