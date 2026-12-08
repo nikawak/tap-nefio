@@ -34,7 +34,6 @@ const types = {
   'orangery/cover.jpg': 'image/jpeg',
   'orangery/logo.png': 'image/png',
   'krug/cover.jpg': 'image/jpeg',
-  'harats/cover.svg': 'image/svg+xml',
   'krug/logo.png': 'image/png',
 };
 
