@@ -36,6 +36,7 @@
     { "idx": 31, "version": "6", "when": 1795219231000, "tag": "0031_english_language", "breakpoints": true },
     { "idx": 32, "version": "6", "when": 1795219232000, "tag": "0032_custom_theme", "breakpoints": true },
     { "idx": 33, "version": "6", "when": 1795219233000, "tag": "0033_unika_demo", "breakpoints": true },
-    { "idx": 34, "version": "6", "when": 1795219234000, "tag": "0034_harats_demo", "breakpoints": true }
+    { "idx": 34, "version": "6", "when": 1795219234000, "tag": "0034_harats_demo", "breakpoints": true },
+    { "idx": 35, "version": "6", "when": 1795219235000, "tag": "0035_remove_prospect_demos", "breakpoints": true }
   ]
 }
