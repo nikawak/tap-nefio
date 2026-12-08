@@ -1237,15 +1237,18 @@ function guestActions({ site, tips, hasPersonalTips, reviewProviders = [], exter
     address: site.contact_address && `<dl class="guest-info"><dt>${svg('map')} ${guestText('Адрес')}</dt><dd>${html(site.contact_address)}</dd></dl>`,
     phone: site.contact_phone && `<a class="public-button" href="tel:${html(site.contact_phone)}"><span>${svg('phone')}${guestText('Позвонить')}</span></a>`,
     directions: site.directions_url && `<a class="public-button" href="${html(site.directions_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('map')}${guestText('Построить маршрут')}</span></a>`,
-    feedback: site.show_reviews && guestReview(reviewProviders),
+    feedback: site.reviews_url
+      ? `<a class="public-button" href="${html(site.reviews_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('star')}${guestText('Отзывы на картах')}</span>${svg('external', 16)}</a>`
+      : site.show_reviews && guestReview(reviewProviders),
     website: site.show_website && site.website_url && `<a class="public-button" href="${html(site.website_url)}" target="_blank" rel="noopener noreferrer"><span>${svg('globe')}${guestText('Официальный сайт')}</span></a>`,
     tips: (hasPersonalTips || tips?.length) && `<a class="public-button" target="_top" href="${base}/tips${query}"><span>${svg('heart')}${guestFormat(site, 'tips') === 'tile' ? guestText('Чаевые') : guestText('Оставить чаевые')}</span></a>`,
   };
   for (const key of socialBlocks) {
     const [name, icon] = actionInfo[key];
+    const customLabel = site[key + '_label'];
     const href = `${base}/go/${key}${query}`;
-    blocks[key] = site[key + '_url'] && (site.guest_social_style === 'buttons'
-      ? `<a class="public-button" href="${href}"><span>${svg(icon)}${guestText(name)}</span></a>`
+    blocks[key] = site[key + '_url'] && ((customLabel || site.guest_social_style === 'buttons')
+      ? `<a class="public-button" href="${href}"><span>${svg(icon)}${customLabel ? html(customLabel) : guestText(name)}</span></a>`
       : `<a class="public-social" href="${href}" aria-label="${guestText(name)}" title="${guestText(name)}">${svg(icon, 24)}</a>`);
   }
   let actions = '';
