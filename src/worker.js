@@ -17,6 +17,7 @@ const menuCatalog = { kind: 'menu', version: 'menu_order_version' };
 const bookingTransitions = { confirmed: 'pending', declined: 'pending', cancelled: 'confirmed' };
 const bookingClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Minsk', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const isUnikaDemo = (site) => site.id === 'demo-unika';
+const isHaratsDemo = (site) => site.id === 'demo-harats';
 const currencies = ['BYN', 'RUB', 'KZT', 'USD', 'EUR'];
 const themes = [
   'light', 'dark', 'coffee', 'slate', 'garden', 'indigo', 'lavender', 'peach', 'sand', 'walnut',
@@ -761,6 +762,11 @@ function publicSiteFields(site, preview, includeBookings, catalog) {
     logo_url: image(logo_url), cover_url: image(cover_url), appointment_url: appointmentDestination(site.appointment_url) };
   if (catalog) return publicSite;
   if (isUnikaDemo(site)) publicSite.appointment_label = 'Записаться';
+  if (isHaratsDemo(site)) {
+    publicSite.appointment_label = 'Забронировать столик по телефону';
+    publicSite.instagram_label = 'Афиша в Instagram';
+    publicSite.reviews_url = 'https://yandex.by/maps/org/irlandskiy_bar_kharat_s/232051093122/reviews/';
+  }
 
   const { description, guest_social_style, show_menu, show_reviews, show_hours, show_wifi, show_website,
     contact_address, contact_phone } = site;
@@ -2187,7 +2193,7 @@ async function publicPage(request, url, env, assets, ctx) {
     ...(!catalog && site.show_menu && externalCatalogRedirect && { externalCatalogRedirect }),
     reviewProviders: catalog ? [] : reviewProviders(site), query, draftPreview: site.status === 'draft',
     ...(includeBookings && { bookingTelegramAvailable: !catalog && !previewAllowed && !!site.show_booking && telegramNotificationsReady(env) &&
-      !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) }) }, 200, {}, !!previewAllowed || isUnikaDemo(site));
+      !!(await q(db, 'SELECT 1 FROM site_notifications WHERE site_id=? AND guest_enabled=1', site.id).first()) }) }, 200, {}, !!previewAllowed || isUnikaDemo(site) || isHaratsDemo(site));
   if (!previewAllowed && request.method === 'GET') await trackAnalytics(ctx, count(db, site, catalog ? 'menu' : 'visit', source));
   return response;
 }
